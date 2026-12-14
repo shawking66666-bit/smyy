@@ -24,7 +24,9 @@
       <div class="wallet-main">
         <div class="lab">个人总积分</div>
         <div class="num">{{ store.totalBalance }}<small>积分</small></div>
-        <div class="tip">个人 {{ store.balance }} · 团队 {{ store.teamBalance }} · 累计获得 {{ store.overview?.earned ?? 0 }} · 累计消耗 个人 {{ store.personalSpent }} + 团队 {{ store.teamSpent }}</div>
+        <div class="tip">余额　个人 {{ store.balance }} · 团队 {{ store.teamBalance }}</div>
+        <div class="tip">累计获得　个人 {{ store.overview?.earned ?? 0 }} · 团队 {{ store.teamBalance + store.teamSpent }}</div>
+        <div class="tip">累计消耗　个人 {{ store.personalSpent }} · 团队 {{ store.teamSpent }}</div>
       </div>
       <div class="wallet-acts">
         <button class="solid" @click="switchTab('recharge')">去充值</button>
@@ -58,6 +60,7 @@
             <th class="num">团队积分</th>
             <th class="num">个人余额</th>
             <th>来路</th>
+            <th>操作人</th>
           </tr>
         </thead>
         <tbody>
@@ -65,12 +68,13 @@
             <td class="muted">{{ formatTime(row.createdAt) }}</td>
             <td><span class="chip">{{ row.type }}</span></td>
             <td class="num" :class="row.delta > 0 ? 'plus' : row.delta < 0 ? 'minus' : 'zero'">{{ signed(row.delta) }}</td>
-            <td class="num" :class="row.teamDelta < 0 ? 'minus' : 'zero'">{{ signed(row.teamDelta, true) }}</td>
+            <td class="num" :class="row.teamDelta > 0 ? 'plus' : row.teamDelta < 0 ? 'minus' : 'zero'">{{ signed(row.teamDelta, true) }}</td>
             <td class="num">{{ row.balanceAfter }}</td>
             <td class="muted">{{ ledgerRemarkText(row.remark) || '—' }}</td>
+            <td class="muted">{{ row.operator || '系统' }}</td>
           </tr>
           <tr v-if="!ledger.length">
-            <td colspan="6" class="empty">还没有积分流水，登录即送 100 积分</td>
+            <td colspan="7" class="empty">还没有积分流水，登录即送 100 积分</td>
           </tr>
         </tbody>
       </table>
@@ -212,7 +216,7 @@
     <section v-else-if="tab === 'invite'" class="panel">
       <div class="panel-head">
         <h2>邀请用户</h2>
-        <span class="hint">严格一级，无入门费；被邀请人完成注册，双方各得 {{ invite?.bonusPerPerson ?? 100 }} 积分</span>
+        <span class="hint">一级邀请，无入门费。{{ inviteRewardText }}</span>
       </div>
       <div class="invite" v-if="invite">
         <div class="code-box">
@@ -309,7 +313,7 @@
         <h3>获得</h3>
         <ul>
           <li>注册成功：+{{ rules.register_bonus ?? 100 }} 积分（一次性）</li>
-          <li>邀请用户注册：双方各 +{{ rules.invite_bonus_inviter ?? 100 }} 积分</li>
+          <li>{{ inviteRewardText }}</li>
           <li>充值：1 元 = {{ pointsPerCny }} 积分</li>
           <li>被邀请人首充：邀请人额外 +{{ rules.first_charge_bonus ?? 200 }} 积分与首充金额 {{ rules.first_charge_commission ?? 20 }}% 佣金</li>
         </ul>
@@ -488,6 +492,12 @@ function gotoCommissionPage(next: number): void {
   commissionPage.value = next
 }
 const rules = ref<Record<string, number>>({})
+const inviteRewardText = computed(() => {
+  const { invite_bonus_inviter: inviter, invite_bonus_invitee: invitee } = rules.value
+  if (inviter == null || invitee == null) return '邀请积分以当前奖励规则为准'
+  return inviter === invitee ? `完成邀请注册，双方各得 ${inviter} 积分`
+    : `完成邀请注册，邀请人得 ${inviter} 积分，新用户得 ${invitee} 积分`
+})
 
 /*
  * 金额与比例全部来自后端规则快照（GET /member/rules），前端不再写死 10 / 1 / 6 / 7 这类数字：
@@ -809,7 +819,7 @@ watch(
 )
 
 onMounted(async () => {
-  await store.ensureLoaded()
+  await store.refresh()
   const initialTab = tabs.find(item => item.key === route.query.tab)?.key ?? 'ledger'
   await Promise.all([switchTab(initialTab), loadRules(), loadChannels()])
 })

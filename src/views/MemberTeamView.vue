@@ -474,7 +474,8 @@ async function load(): Promise<void> {
     if (data?.members) {
       for (const m of data.members) drafts[m.id] = m.quota
     }
-    if (data?.id && canManage.value) {
+    applications.value = []
+    if (data?.id) {
       applications.value = await memberApi.myApplications()
       /* 记录刷新后回到第一页，避免停在已不存在的页码上看到空表 */
       appPage.value = 0

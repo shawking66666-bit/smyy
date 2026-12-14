@@ -43,8 +43,9 @@ export interface LedgerItem {
   id: string
   type: string
   delta: number
-  /** 团队额度侧的消耗（负数）；团队额度支付时 delta 为 0、这里才是实际扣的积分 */
+  /** 团队额度变动。分配为正，回收及实际消费为负。 */
   teamDelta: number
+  operator?: string | null
   balanceAfter: number
   remark: string | null
   createdAt: string
@@ -407,6 +408,8 @@ export const memberAdminApi = {
     '新题演易消耗',
     '人工调账',
     '平台扣费回滚',
+    '团队额度分配',
+    '团队额度回收',
   ] as string[],
 
   /** 后台台账：分页 + 可选筛选（用户 ID 前缀、流水类型），空串表示不过滤 */

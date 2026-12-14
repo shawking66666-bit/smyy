@@ -82,7 +82,7 @@
               <td class="mono small">{{ row.userId }}</td>
               <td><span class="chip">{{ row.type }}</span></td>
               <td class="num" :class="row.delta > 0 ? 'plus' : row.delta < 0 ? 'minus' : 'muted'">{{ signed(row.delta) }}</td>
-              <td class="num" :class="(row.teamDelta ?? 0) < 0 ? 'minus' : 'muted'">{{ signed(row.teamDelta ?? 0, true) }}</td>
+              <td class="num" :class="(row.teamDelta ?? 0) > 0 ? 'plus' : (row.teamDelta ?? 0) < 0 ? 'minus' : 'muted'">{{ signed(row.teamDelta ?? 0, true) }}</td>
               <td class="num">{{ row.balanceAfter }}</td>
               <td class="muted">{{ row.operator || '系统' }}</td>
               <td class="muted">{{ ledgerRemarkText(row.remark) || '—' }}</td>
@@ -354,8 +354,9 @@
           <input v-model="teamForm.adminUser" class="input" placeholder="团队管理员用户名" />
           <input v-model="teamForm.term" class="input" placeholder="期次，如 2026 秋季" />
           <input v-model.number="teamForm.quotaTotal" type="number" class="input" placeholder="初始额度" />
-          <button v-if="canOrAdmin(PERM.MEMBER_TEAM_CREATE)" class="solid" @click="createTeam">创建团队</button>
+          <button v-if="canOrAdmin(PERM.MEMBER_TEAM_CREATE)" class="solid" :disabled="creatingTeam" @click="createTeam">{{ creatingTeam ? '创建中…' : '创建团队' }}</button>
         </div>
+        <p v-if="teamCreateError" role="alert" class="notice error">{{ teamCreateError }}</p>
         <table class="table" style="margin-top: 14px">
           <thead><tr><th>团队</th><th>邀请码</th><th class="num">总额度</th><th class="num">池内</th><th class="num">已消费</th><th>管理员</th></tr></thead>
           <tbody>
@@ -572,6 +573,8 @@ const ruleDrafts = reactive<Record<string, number>>({})
 const ruleReasons = reactive<Record<string, string>>({})
 
 const grantForm = reactive({ userId: '', points: 0, reason: '' })
+const teamCreateError = ref('')
+const creatingTeam = ref(false)
 const teamForm = reactive({ name: '', adminUser: '', term: '', quotaTotal: 20000 })
 
 /* 人工调账的幂等单号：同一次提交（双击 / 重试）复用，成功后换新 */
@@ -937,14 +940,17 @@ async function review(id: string, approve: boolean): Promise<void> {
 }
 
 async function createTeam(): Promise<void> {
+  if (creatingTeam.value) return
+  teamCreateError.value = ''
   if (!canOrAdmin(PERM.MEMBER_TEAM_CREATE)) {
     notify('当前账号没有 member:team:create 权限，无法创建团队', true)
     return
   }
   if (!teamForm.name.trim() || !teamForm.adminUser.trim()) {
-    notify('团队名称与管理员用户名必填', true)
+    teamCreateError.value = '团队名称与管理员用户名必填'
     return
   }
+  creatingTeam.value = true
   try {
     const result = await memberAdminApi.createTeam({
       name: teamForm.name.trim(),
@@ -955,9 +961,11 @@ async function createTeam(): Promise<void> {
     notify(`团队已创建，邀请码 ${result.inviteCode}`)
     teamForm.name = ''
     teamForm.adminUser = ''
-    await loadTeamTab()
+    await loadTeamTab().catch(() => notify('团队已创建，团队列表刷新失败', true))
   } catch (e) {
-    notify(e instanceof Error ? e.message : '创建失败', true)
+    teamCreateError.value = e instanceof Error ? e.message : '创建失败'
+  } finally {
+    creatingTeam.value = false
   }
 }
 

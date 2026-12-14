@@ -119,7 +119,7 @@ test('个人总积分按个人+团队展示，消耗明细分列', () => {
   const center = fs.readFileSync(path.join(root, 'src/views/MemberCenterView.vue'), 'utf8')
   assert.match(center, /<th class="num">个人积分<\/th>/)
   assert.match(center, /<th class="num">团队积分<\/th>/)
-  assert.match(center, /累计消耗 个人 \{\{ store\.personalSpent \}\} \+ 团队 \{\{ store\.teamSpent \}\}/)
+  assert.match(center, /累计消耗\s+个人 \{\{ store\.personalSpent \}\} · 团队 \{\{ store\.teamSpent \}\}/)
   const admin = fs.readFileSync(path.join(root, 'src/views/MemberAdminView.vue'), 'utf8')
   assert.match(admin, /<th class="num">个人积分<\/th>/)
   assert.match(admin, /<th class="num">团队积分<\/th>/)

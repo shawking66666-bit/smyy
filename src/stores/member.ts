@@ -1,4 +1,4 @@
-import { computed, ref } from 'vue'
+import { computed, ref, watch } from 'vue'
 import { defineStore } from 'pinia'
 
 import { ApiError } from '@/api/http'
@@ -37,65 +37,57 @@ export const useMemberStore = defineStore('member', () => {
   /** 积分计费总开关：false=学校版免积分（查看/新增赛题均不扣费）。来自后端 pointsGating。 */
   const pointsGating = computed(() => overview.value?.pointsGating ?? true)
 
-  let loadPromise: Promise<void> | null = null
+  let pending: Promise<void> | null = null
+  let requestVersion = 0
+  let sessionVersion = 0
+  let needsRefresh = true
 
-  async function refresh(): Promise<void> {
+  function refresh(): Promise<void> {
+    const version = ++requestVersion
     loading.value = true
     error.value = ''
-    try {
-      overview.value = await memberApi.overview()
-    } catch (e) {
-      error.value = e instanceof Error ? e.message : '积分信息加载失败'
-    } finally {
-      loading.value = false
-    }
+    pending = memberApi.overview().then(data => {
+      if (version === requestVersion) {
+        overview.value = data
+        needsRefresh = false
+      }
+    }).catch((e: unknown) => {
+      if (version === requestVersion) {
+        needsRefresh = true
+        error.value = e instanceof Error ? e.message : '积分信息加载失败'
+      }
+    }).finally(() => {
+      if (version === requestVersion) {
+        pending = null
+        loading.value = false
+      }
+    })
+    return pending
   }
 
-  /** 并发调用复用同一次请求（导航栏、页面挂载常同时触发）。 */
   function ensureLoaded(): Promise<void> {
-    /* /member/overview 依赖登录态：未登录时直接返回，避免首页/登录页打 401。 */
     if (!userStore.isLogged) {
       reset()
       return Promise.resolve()
     }
-    if (overview.value) return Promise.resolve()
-    if (!loadPromise) {
-      loadPromise = refresh().finally(() => {
-        loadPromise = null
-      })
-    }
-    return loadPromise
+    if (pending) return pending
+    if (overview.value && !needsRefresh) return Promise.resolve()
+    return refresh()
   }
 
-  /** 登录态变化后必须清缓存，否则会看到上一个账号的余额。 */
   function reset(): void {
+    sessionVersion++
+    requestVersion++
+    pending = null
+    needsRefresh = true
+    loading.value = false
     overview.value = null
     error.value = ''
     lastShortfall.value = null
   }
 
-  function applyBalance(next: number): void {
-    if (overview.value) overview.value = { ...overview.value, balance: next }
-  }
-
-  function markPaperOwned(paperId: string): void {
-    if (!overview.value) return
-    if (overview.value.ownedPapers.includes(paperId)) return
-    overview.value = { ...overview.value, ownedPapers: [...overview.value.ownedPapers, paperId] }
-  }
-
-  function markCasePackOwned(paperId: string): void {
-    if (!overview.value) return
-    const current = overview.value.ownedCasePacks ?? []
-    if (current.includes(paperId)) return
-    overview.value = { ...overview.value, ownedCasePacks: [...current, paperId] }
-  }
-
-  function markWorkCharged(workKey: string): void {
-    if (!overview.value) return
-    if (overview.value.chargedWorks.includes(workKey)) return
-    overview.value = { ...overview.value, chargedWorks: [...overview.value.chargedWorks, workKey] }
-  }
+  watch(() => userStore.isLogged && (userStore.user?.userId || userStore.user?.username),
+    reset, { flush: 'sync' })
 
   /**
    * 统一处理计费接口的失败：402 表示余额不足，转成积分墙需要的结构。
@@ -115,81 +107,42 @@ export const useMemberStore = defineStore('member', () => {
     return false
   }
 
-  /**
-   * 确保某道真题已解锁（买断）：已购直接放行，未购调计费接口。
-   *
-   * 余额不足（402）时写入 lastShortfall 并返回 false，由调用方拦截进入。
-   * 其它错误同样返回 false——闸门宁紧勿松，但错误信息已落到 lastShortfall/error。
-   */
-  async function ensurePaperUnlocked(paperId: string): Promise<boolean> {
-    if (ownedPapers.value.has(paperId)) return true
+  async function ensurePurchase(
+    key: string,
+    ownedField: 'ownedPapers' | 'ownedCasePacks' | 'chargedWorks',
+    purchase: (key: string) => Promise<unknown>,
+    price: () => number,
+  ): Promise<boolean> {
+    const session = sessionVersion
     await ensureLoaded()
-    // 学校版：积分门禁关闭，查看真题直接放行，不调计费接口
-    if (!pointsGating.value) return true
-    if (ownedPapers.value.has(paperId)) return true
+    if (session !== sessionVersion || !overview.value) return false
+    if (!pointsGating.value || overview.value[ownedField]?.includes(key)) return true
     try {
-      const result = await memberApi.unlockPaper(paperId)
-      applyBalance(result.balance)
-      markPaperOwned(paperId)
-      // 解锁响应已带最新余额；此前这里额外 void refresh() 会再打一次 overview，
-      // 既拖慢页面又可能用旧快照覆盖刚更新的余额。
-      return true
+      await purchase(key)
+      if (session !== sessionVersion) return false
+      // 消费已提交。即使随后读取总览失败，也保留本次权益并在下次进入时重试读取。
+      const owned = overview.value[ownedField] ?? []
+      if (!owned.includes(key)) overview.value[ownedField] = [...owned, key]
+      await refresh()
+      return session === sessionVersion
     } catch (e) {
-      captureShortfall(e, pricePaper.value)
-      if (!(e instanceof ApiError && e.status === INSUFFICIENT_STATUS)) {
-        error.value = e instanceof Error ? e.message : '解锁失败'
-      }
-      return false
-    }
-  }
-
-  /**
-   * 确保某案例的资料打包下载已买断：已买断直接放行，未买断调计费接口。
-   *
-   * 口径与 ensurePaperUnlocked 一致：402 落 lastShortfall，其余错误落 error。
-   */
-  async function ensureCasePackUnlocked(paperId: string): Promise<boolean> {
-    if (ownedCasePacks.value.has(paperId)) return true
-    await ensureLoaded()
-    if (!pointsGating.value) return true
-    if (ownedCasePacks.value.has(paperId)) return true
-    try {
-      const result = await memberApi.unlockCasePack(paperId)
-      applyBalance(result.balance)
-      markCasePackOwned(paperId)
-      return true
-    } catch (e) {
-      captureShortfall(e, priceCasePack.value)
-      if (!(e instanceof ApiError && e.status === INSUFFICIENT_STATUS)) {
-        error.value = e instanceof Error ? e.message : '解锁失败'
-      }
-      return false
-    }
-  }
-
-  /**
-   * 确保某道新题已扣过费（进入拆解闸门）：已扣直接放行，未扣调计费接口。
-   *
-   * 口径与 ensurePaperUnlocked 一致：402 落 lastShortfall，其余错误落 error。
-   */
-  async function ensureWorkCharged(workKey: string): Promise<boolean> {
-    if (chargedWorks.value.has(workKey)) return true
-    await ensureLoaded()
-    // 学校版：积分门禁关闭，新题演易直接放行，不调计费接口
-    if (!pointsGating.value) return true
-    if (chargedWorks.value.has(workKey)) return true
-    try {
-      const result = await memberApi.chargeWork(workKey)
-      applyBalance(result.balance)
-      markWorkCharged(workKey)
-      return true
-    } catch (e) {
-      captureShortfall(e, priceNew.value)
-      if (!(e instanceof ApiError && e.status === INSUFFICIENT_STATUS)) {
+      if (session === sessionVersion && !captureShortfall(e, price())) {
         error.value = e instanceof Error ? e.message : '扣费失败'
       }
       return false
     }
+  }
+
+  function ensurePaperUnlocked(paperId: string): Promise<boolean> {
+    return ensurePurchase(paperId, 'ownedPapers', memberApi.unlockPaper, () => pricePaper.value)
+  }
+
+  function ensureCasePackUnlocked(paperId: string): Promise<boolean> {
+    return ensurePurchase(paperId, 'ownedCasePacks', memberApi.unlockCasePack, () => priceCasePack.value)
+  }
+
+  function ensureWorkCharged(workKey: string): Promise<boolean> {
+    return ensurePurchase(workKey, 'chargedWorks', memberApi.chargeWork, () => priceNew.value)
   }
 
   return {
@@ -213,10 +166,6 @@ export const useMemberStore = defineStore('member', () => {
     refresh,
     ensureLoaded,
     reset,
-    applyBalance,
-    markPaperOwned,
-    markCasePackOwned,
-    markWorkCharged,
     captureShortfall,
     ensurePaperUnlocked,
     ensureCasePackUnlocked,
