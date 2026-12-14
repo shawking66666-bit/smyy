@@ -19,7 +19,7 @@ function deletion() {
   const current = { value: 'A' }, busy = { value: '' }, failures = { value: {} }
   let valid = true
   const context = {
-    busyTask: busy, workTasks: tasks, workCurrentId: current, deleteFailures: failures, dropAsk: { value: 'A' },
+    taskScope: { value: { key: 'owner' } }, busyTask: busy, workTasks: tasks, workCurrentId: current, deleteFailures: failures, dropAsk: { value: 'A' },
     captureTask: id => tasks.value.some(t => t.id === id) ? { taskId: id } : null,
     isTaskHandleCurrent: () => valid,
     clearSession: (sid, isCurrent) => { const pending = deferred(); requests.push({ sid, isCurrent, ...pending }); return pending.promise },
@@ -32,7 +32,7 @@ function deletion() {
   vm.createContext(context)
   const code = shell.slice(shell.indexOf('async function dropWorkTask('), shell.indexOf('/* ── 脏标驱动'))
   vm.runInContext(ts.transpile(code, { target: ts.ScriptTarget.ES2022 }), context)
-  return { drop: context.dropWorkTask, requests, events, tasks, current, busy, failures, invalidate: () => { valid = false } }
+  return { drop: context.dropWorkTask, requests, events, tasks, current, busy, failures, view: context.core.state, invalidate: () => { valid = false } }
 }
 
 test('平台删除失败保留任务和绑定，重试成功才移除；等待时不提前清理', async () => {
@@ -89,6 +89,25 @@ test('删除无会话任务只清本地，删除非当前任务不重置当前�
   assert.deepEqual(resets, [['boot', 'A']])
   context.workSessionStop('B')
   assert.deepEqual(resets.slice(1), [['boot', 'B'], 'analysis', 'animation', 'code'])
+})
+
+test('从我的成果删除远端任务和本地草稿，留在成果页并保留同名任务', async () => {
+  const s = deletion()
+  s.view.view = 'mine'
+  const pending = s.drop('', 'sid-remote')
+  assert.equal(s.requests[0].sid, 'sid-remote')
+  s.requests[0].resolve()
+  assert.equal(await pending, true)
+  assert.deepEqual(s.events.map(event => event[0]), ['forget', 'directory-forget'])
+  assert.equal(s.tasks.value.length, 2)
+
+  assert.equal(await s.drop('A', ''), false)
+  assert.equal(s.requests.length, 1)
+  s.tasks.value[0].threadId = ''
+  assert.equal(await s.drop('A', ''), true)
+  assert.equal(s.requests.length, 1)
+  assert.equal(s.tasks.value[0].id, 'B')
+  assert.equal(s.events.some(event => ['open', 'go'].includes(event[0])), false)
 })
 
 test('旧产物读取在删除后返回或报错，不能再次启动旧题；旧轮询同步撤销', async () => {

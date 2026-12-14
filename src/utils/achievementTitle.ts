@@ -6,6 +6,14 @@ export function isAutomaticMessageTitle(title: string): boolean {
   return /^(?:[（(]站点自动消息[）)]|这是站点[「【“"]?数模演易|这是一道数学建模赛题|这是同一道数学建模赛题|请只回复[「“"]?就绪|\[进度\]|【进度】|\[PROGRESS\]|【PROGRESS】|当前阶段\s*[:：]|阶段\s*[=:：])/i.test(title.trim())
 }
 
+/** 平台截断首条消息时可能把站点引导语拼在赛题名后，只保留前面的纯净题名。 */
+export function stripAutomaticTitleSuffix(title: string): string {
+  return title.trim()
+    .replace(/(?:\s*[—\-:：,，。]?\s*)(?:[（(]站点自动消息[）)]|这是站点[「【“"]?数模演易|这是一道数学建模|这是同一道数学建模|请只回复[「“"]?就绪|\[进度\]|【进度】|\[PROGRESS\]|【PROGRESS】|当前阶段\s*[:：]|阶段\s*[=:：])[\s\S]*$/i, '')
+    .replace(/[\s·•:：,，、\-—]+$/, '')
+    .trim()
+}
+
 export function isTruncatedTitle(title: string): boolean {
   return /(?:\.\.\.|…)$/.test((title || '').replace(/（我的解答）$/, '').trim())
 }

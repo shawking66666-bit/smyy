@@ -5,7 +5,7 @@ import { readWorkbenchBundle, type WorkbenchBundle } from '@/api/workbenchStore'
 import { tasks, type WorkTask } from '@/stores/tasks'
 import { taskScope } from '@/stores/taskScope'
 import { builtinProblem } from '@/data/problemStatement'
-import { extractAchievementTitle, isAutomaticMessageTitle, isTruncatedTitle, resolveFullAchievementTitle } from '@/utils/achievementTitle'
+import { extractAchievementTitle, isAutomaticMessageTitle, isTruncatedTitle, resolveFullAchievementTitle, stripAutomaticTitleSuffix } from '@/utils/achievementTitle'
 import { workTaskTitle } from '@/utils/workTaskTitle'
 
 export interface DirectoryTask extends SessionInfo {
@@ -62,11 +62,18 @@ export function buildTaskDirectory(input: DirectorySources, localTasks: WorkTask
     const problem = snapshot?.fromDetail && snapshot.protoId ? builtinProblem(snapshot.protoId) : null
     const named = localTask?.displayTitleSource === 'manual' ? localTask.displayTitle
       : snapshot?.displayTitleSource === 'manual' ? snapshot.displayTitle : ''
-    const labels = [savedFiles[0]?.title, session.title?.trim()].filter(value => value && !isAutomaticMessageTitle(value))
+    const rawLabels = [savedFiles[0]?.title, session.title?.trim()]
+      .filter((value): value is string => Boolean(value && !isAutomaticMessageTitle(value)))
+      .map(value => stripAutomaticTitleSuffix(value))
+      .filter(Boolean)
     const taskTitle = workTaskTitle(localTask || { title: snapshot?.title || '', displayTitle: snapshot?.displayTitle,
       displayTitleSource: snapshot?.displayTitleSource, protoId: snapshot?.protoId || '', fromDetail: snapshot?.fromDetail,
       paperNames: snapshot?.paperNames })
-    const title = named || labels[0] || (taskTitle !== '未命名赛题' ? taskTitle : '')
+    const cleanTaskTitle = taskTitle !== '未命名赛题' ? taskTitle : ''
+    const preferredLabel = rawLabels[0] && (!isTruncatedTitle(rawLabels[0]) || !(cleanTaskTitle || problem?.title))
+      ? rawLabels[0]
+      : ''
+    const title = named || preferredLabel || cleanTaskTitle
       || problem?.title || extractAchievementTitle(isAutomaticMessageTitle(snapshot?.title || '') ? '' : snapshot?.title || '', null)
     const times = [session.updatedAt, ...savedFiles.map(file => file.savedAt)]
     if (localTask) times.push(new Date(localTask.updatedAt || localTask.createdAt).toISOString())
@@ -104,15 +111,18 @@ export function updateTaskDirectoryTitle(sessionId: string, title: string): void
 
 /** 仅在平台确认 clear 成功后撤下目录中的原会话；独立成果仍然保留。 */
 export function forgetTaskDirectorySession(sessionId: string): void {
+  clearedDuringRefresh.add(sessionId)
   sources.value = { ...sources.value, sessions: sources.value.sessions.filter(item => item.sessionId !== sessionId) }
 }
 let request: AbortController | null = null
 let pending: Promise<void> | null = null
+const clearedDuringRefresh = new Set<string>()
 
 /** 三处入口共享读取结果；只拉目录和快照，不读取产物、更不发起运行。 */
 export async function refreshTaskDirectory(): Promise<void> {
   if (!taskScope.value) return
   if (pending) return pending
+  clearedDuringRefresh.clear()
   const scope = taskScope.value
   const controller = request = new AbortController()
   directoryLoading.value = true
@@ -129,7 +139,8 @@ export async function refreshTaskDirectory(): Promise<void> {
     if (sessions.status === 'rejected') warnings.push('原对话列表暂时不可用，保留已有任务和已保存成果')
     if (saved.status === 'rejected' || removed.status === 'rejected') warnings.push('已保存成果列表暂时不可用，请重试')
     const next: DirectorySources = {
-      sessions: sessions.status === 'fulfilled' ? sessions.value : sources.value.sessions,
+      sessions: (sessions.status === 'fulfilled' ? sessions.value : sources.value.sessions)
+        .filter(item => !clearedDuringRefresh.has(item.sessionId)),
       saved: saved.status === 'fulfilled' ? saved.value : sources.value.saved,
       removed: removed.status === 'fulfilled' ? removed.value : sources.value.removed,
       sessionsAvailable: sessions.status === 'fulfilled',
@@ -156,7 +167,7 @@ export async function refreshTaskDirectory(): Promise<void> {
         next.fullTitles.set(item.sessionId, resolveFullAchievementTitle(item.title || '', ...userTexts))
       }))
     }
-    if (isCurrent()) sources.value = { ...next }
+    if (isCurrent()) sources.value = { ...next, sessions: next.sessions.filter(item => !clearedDuringRefresh.has(item.sessionId)) }
   })().finally(() => {
     if (request === controller) { directoryLoading.value = false; pending = null }
   })

@@ -8,22 +8,25 @@
     </button>
     <Transition name="task-panel" @after-leave="resetActions">
       <section v-if="open" id="work-task-panel" class="task-panel" aria-label="历史任务">
-        <header><strong>历史任务 <span>{{ entries.length }}</span></strong>
+        <header><strong>历史任务 <span>{{ switchableEntries.length }}</span></strong>
           <button type="button" class="icon-button" aria-label="关闭任务列表" @click="close(true)"><Close /></button>
         </header>
+        <p v-if="archivedCount > 0" class="task-archived-hint">
+          另有 {{ archivedCount }} 条原对话已清理，可在<button type="button" class="task-archived-link" @click="goMine">我的成果</button>中查看
+        </p>
         <div class="task-list">
-          <p v-if="!entries.length" class="empty">还没有任务 回首页开始一道题</p>
+          <p v-if="!switchableEntries.length && !directoryLoading" class="empty">还没有任务 回首页开始一道题</p>
           <p v-if="directoryLoading" class="empty" role="status">正在同步任务</p>
           <p v-if="directoryError || selectionError" class="empty" role="alert">{{ directoryError || selectionError }}</p>
           <TransitionGroup name="task-row">
-            <div v-for="entry in entries" :key="entry.sessionId" class="task-row" :class="{ selected: entry.taskId === currentId }">
+            <div v-for="entry in switchableEntries" :key="entry.sessionId" class="task-row" :class="{ selected: entry.taskId === currentId }">
               <div class="task-summary">
-                <button type="button" class="task-select" :disabled="busyTask === entry.taskId || selectingId === entry.taskId || (!entry.localOnly && entry.sourceAvailable === false)" :aria-current="entry.taskId === currentId ? 'true' : undefined" @click="select(entry)">
+                <button type="button" class="task-select" :disabled="busyTask === entry.taskId || selectingId === entry.taskId" :aria-current="entry.taskId === currentId ? 'true' : undefined" @click="select(entry)">
                   <i class="status-dot" :class="{ live: (entry.localTask && taskLive(entry.localTask)), paused: entry.localTask?.paused }" aria-hidden="true"></i>
-                  <span class="task-copy"><strong :title="entry.fullTitle">{{ entry.fullTitle }}</strong><small>{{ entry.localTask ? taskMeta(entry.localTask) : entry.sourceAvailable === false ? '原对话已清理' : entry.sourceAvailable === null ? '对话状态待核实' : '历史任务' }}</small></span>
+                  <span class="task-copy"><strong :title="entry.fullTitle">{{ entry.title }}</strong><small>{{ entryMeta(entry) }}</small></span>
                   <Check v-if="entry.taskId === currentId" class="check" aria-label="当前任务" />
                 </button>
-                <button v-if="entry.localTask" type="button" class="icon-button" :aria-label="entry.fullTitle + ' 更多操作'" :aria-expanded="actionsId === entry.taskId"
+                <button v-if="entry.localTask" type="button" class="icon-button" :aria-label="entry.title + ' 更多操作'" :aria-expanded="actionsId === entry.taskId"
                   @click="toggleActions(entry.taskId)"><MoreFilled /></button>
               </div>
               <Transition name="task-actions">
@@ -48,9 +51,9 @@
 
 <script setup lang="ts">
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { ArrowDown, Check, Close, Delete, MoreFilled } from '@element-plus/icons-vue'
-import { adoptRemoteSession, type WorkTask } from '@/stores/tasks'
+import { adoptRemoteSession, relTime, type WorkTask } from '@/stores/tasks'
 import { taskDirectory as entries, refreshTaskDirectory, directoryLoading, directoryError, type DirectoryTask } from '@/stores/taskDirectory'
 import { resolveFullAchievementTitle } from '@/utils/achievementTitle'
 import { workTaskTitle as titleOf } from '@/utils/workTaskTitle'
@@ -70,18 +73,33 @@ const emit = defineEmits<{
   'cancel-delete': []
 }>()
 const route = useRoute()
+const router = useRouter()
 const root = ref<HTMLElement | null>(null)
 const trigger = ref<HTMLButtonElement | null>(null)
 const open = ref(false)
 const actionsId = ref('')
 const selectingId = ref('')
 const selectionError = ref('')
+const switchableEntries = computed(() => entries.value.filter(entry => entry.localOnly || entry.sourceAvailable !== false))
+const archivedCount = computed(() => entries.value.length - switchableEntries.value.length)
 const currentTaskItem = computed(() => props.tasks.find(task => task.id === props.currentId) ?? null)
 const currentTitle = computed(() => (currentTaskItem.value ? titleOf(currentTaskItem.value) : '历史任务'))
 const currentFullTitle = computed(() => (currentTaskItem.value ? fullTitleOf(currentTaskItem.value) : '历史任务'))
 
 function fullTitleOf(task: WorkTask): string {
   return resolveFullAchievementTitle(titleOf(task), task.title, task.displayTitle)
+}
+
+function entryMeta(entry: DirectoryTask): string {
+  if (entry.localTask) return props.taskMeta(entry.localTask)
+  const status = entry.sourceAvailable === null ? '对话状态待核实' : entry.savedFiles.length ? '已保存成果' : '历史对话'
+  const ts = Date.parse(entry.updatedAt)
+  return Number.isNaN(ts) ? status : `${status} · ${relTime(ts)}`
+}
+
+function goMine(): void {
+  close()
+  void router.push('/mine')
 }
 
 function close(focus = false): void {
@@ -140,6 +158,9 @@ svg { width: 16px; height: 16px; flex-shrink: 0; }
 .task-panel { position: absolute; top: calc(100% + 10px); left: 0; width: 380px; max-width: calc(100vw - 32px); padding: 12px; border: 1px solid var(--c-line); border-radius: var(--radius-lg, 18px); background: white; color: #0b2e36; box-shadow: var(--shadow-float), 0 18px 48px #0b2e361f; transform-origin: top left; }
 header { display: flex; align-items: center; justify-content: space-between; padding: 2px 4px 10px; font-size: 13px; }
 header strong span { margin-left: 5px; padding: 2px 8px; background: #effaf8; border-radius: 999px; color: #0b6e68; font-size: 11px; }
+.task-archived-hint { margin: 0 2px 8px; padding: 6px 10px; border-radius: 9px; background: #f5faf9; color: #5a7b84; font-size: 11.5px; line-height: 1.4; }
+.task-archived-link { padding: 0 2px; border: 0; background: transparent; color: #0b6e68; font-weight: 700; text-decoration: underline; text-underline-offset: 2px; }
+.task-archived-link:hover { color: #12a594; }
 .icon-button { display: inline-flex; align-items: center; justify-content: center; width: 30px; height: 30px; flex-shrink: 0; padding: 5px; border: 0; border-radius: 50%; background: transparent; color: #6e8b94; }
 .icon-button:hover { background: #dff4f1; color: #0b6e68; transform: scale(1.05); }
 .task-list { position: relative; max-height: min(460px, 65vh); overflow-y: auto; }

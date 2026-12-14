@@ -28,6 +28,14 @@ export function analysisBoot(title,fromDetail,cb){`)
   analysisBoots.set(key,stop);`)
   source = replace(source, '    if(done) return; done=true;\n    if(timer) clearInterval(timer);', '    if(done) return;\n    stop();')
   source = replace(source, '  timer=setInterval(function(){\n    var st=H.status();', '  timer=setInterval(function(){\n    if(done) return;\n    var st=H.status();')
+  source = replace(source, "  if(wait) bits.push('正在把你选的 '+wait+' 个文件传到本题会话…');", "  if(wait&&!fail) bits.push('还有 '+wait+' 个文件待上传。');")
+  source = replace(source, "export function analysisHeadHTML(ref){\n  return '<h4>正在读题并生成分析</h4>'+", `export function analysisHeadHTML(ref){
+  var opening=getAnalysisHooks()?.openingStatus?.();
+  if(opening) return '<h4>'+esc(opening)+'</h4>'+analysisAttachNote(ref)+'<p class="an-meter"></p>';
+  return '<h4>正在读题并生成分析</h4>'+`)
+  source = replace(source, "  paintText(head,'.an-meter',analysisMeterText());", `  paintText(head,'.an-meter',analysisMeterText());
+  var stream=el.querySelector('.lv-stream');
+  if(stream) stream.hidden=!!getAnalysisHooks()?.openingStatus?.();`)
   return source
 }
 
@@ -71,35 +79,50 @@ export function updateTaskDeletion(source) {
   return source.slice(0, start) + `/**
  * 删掉一条任务：平台确认 clear 成功后才移除本地绑定，失败保留重试入口。
  */
-async function dropWorkTask(id: string): Promise<void> {
-  if (busyTask.value) return
-  const t = workTasks.value.find((x) => x.id === id)
-  const handle = captureTask(id)
-  if (!t || !handle) return
-  busyTask.value = id
-  delete deleteFailures.value[id]
-  core.workSessionStop(id)
+async function dropWorkTask(id: string, expectedSessionId?: string): Promise<boolean> {
+  const scope = taskScope.value
+  if (!scope || busyTask.value) return false
+  const task = id ? workTasks.value.find(item => item.id === id)
+    : workTasks.value.find(item => item.threadId && item.threadId === expectedSessionId)
+  if (id && !task) return false
+  const sessionId = task?.threadId || ''
+  if (task && expectedSessionId !== undefined && sessionId !== expectedSessionId) return false
+  const targetSessionId = task ? sessionId : expectedSessionId
+  const busyKey = task?.id || targetSessionId
+  if (!busyKey) return false
+  const handle = task ? captureTask(task.id) : null
+  if (task && !handle) return false
+  const isCurrent = () => taskScope.value === scope && (!handle || isTaskHandleCurrent(handle))
+  busyTask.value = busyKey
+  delete deleteFailures.value[busyKey]
+  if (task) core.workSessionStop(task.id)
   try {
-    if (t.threadId) await clearSession(t.threadId, () => isTaskHandleCurrent(handle))
-    if (!isTaskHandleCurrent(handle)) return
-    const wasCurrent = workCurrentId.value === id
-    if (t.threadId) {
-      forgetSessions([t.threadId])
-      forgetTaskDirectorySession(t.threadId)
+    if (targetSessionId) await clearSession(targetSessionId, isCurrent)
+    if (!isCurrent()) return false
+    if (targetSessionId) {
+      forgetSessions([targetSessionId])
+      forgetTaskDirectorySession(targetSessionId)
     }
-    if (t.caseId) forgetAnimCache(t.caseId)
-    removeTask(id)
-    core.workSessionDrop(id)
+    if (task) {
+      const wasCurrent = workCurrentId.value === task.id
+      if (task.caseId) forgetAnimCache(task.caseId)
+      removeTask(task.id)
+      core.workSessionDrop(task.id)
+      if (wasCurrent && core.state.view === 'work') {
+        if (workTasks.value.length) openWorkTask()
+        else core.go('home')
+      }
+    }
     dropAsk.value = ''
-    if (!wasCurrent) return
-    if (workTasks.value.length) openWorkTask()
-    else if (core.state.view === 'work') core.go('home')
+    return true
   } catch (error) {
-    if (!isTaskHandleCurrent(handle)) return
-    deleteFailures.value[id] = '删除未确认 可重试删除'
-    toastTip('平台删除未确认，任务和会话绑定已保留：' + (error instanceof Error ? error.message : '请求失败'))
+    if (isCurrent()) {
+      if (task) deleteFailures.value[task.id] = '删除未确认 可重试删除'
+      toastTip('平台删除未确认，任务和会话绑定已保留：' + (error instanceof Error ? error.message : '请求失败'))
+    }
+    return false
   } finally {
-    if (isTaskHandleCurrent(handle) || busyTask.value === id) busyTask.value = ''
+    if (taskScope.value === scope && busyTask.value === busyKey) busyTask.value = ''
   }
 }
 

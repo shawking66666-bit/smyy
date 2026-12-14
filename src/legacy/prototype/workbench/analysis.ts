@@ -57,7 +57,7 @@ export function analysisAttachNote(ref){
   up=probUp+dataUp;
   var fail=(H&&H.attachFailureText)?(H.attachFailureText()||''):'';
   var bits=[];
-  if(wait) bits.push('正在把你选的 '+wait+' 个文件传到本题会话…');
+  if(wait&&!fail) bits.push('还有 '+wait+' 个文件待上传。');
   if(probUp) bits.push('题目文件'+(probUp>1?'（'+probUp+' 份）':'')+'已上传到本题会话，智能体按它来理解题目。');
   if(dataUp) bits.push('另有 '+dataUp+' 个数据附件已上传到本题会话工作区，智能体可以直接读取。');
   if(ref&&!ref.text) bits.push('这次没有在输入框写题面，题目内容以题目文件为准 —— 智能体会先读它。');
@@ -98,6 +98,8 @@ export function analysisDisplayTitle(ref){
 }
 
 export function analysisHeadHTML(ref){
+  var opening=getAnalysisHooks()?.openingStatus?.();
+  if(opening) return '<h4>'+esc(opening)+'</h4>'+analysisAttachNote(ref)+'<p class="an-meter"></p>';
   return '<h4>正在读题并生成分析</h4>'+
     '<p>智能体正在对<b>'+esc(analysisDisplayTitle(ref))+'</b>先做整题分析与路线设计；随后由你逐问选择模型、确认分析，再进入动画、代码自检与运行回传，最后生成论文框架和标准化论文。</p>'+
     analysisAttachNote(ref)+
@@ -138,6 +140,8 @@ export function syncHead(el,ref){
     head.setAttribute('data-mold',mold);
   }
   paintText(head,'.an-meter',analysisMeterText());
+  var stream=el.querySelector('.lv-stream');
+  if(stream) stream.hidden=!!getAnalysisHooks()?.openingStatus?.();
 }
 
 /** 实时对话区的挂载点 —— 智能体的思考 / 工具调用 / 正文都画进这里 */

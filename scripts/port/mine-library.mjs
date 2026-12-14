@@ -27,7 +27,7 @@ export function updateMineLibrary(source) {
   const end = source.indexOf('</section>', start)
   if (start < 0 || end < 0) throw new Error('我的成果区块缺失')
   return source.slice(0, start) + `<section id="view-mine" class="view" :class="{ on: route.name === 'mine' }">
-  <MineLibrary v-if="route.name === 'mine'" />
+  <MineLibrary v-if="route.name === 'mine'" :delete-task="dropWorkTask" />
   <div id="mine-list" hidden aria-hidden="true"></div>
 </section>` + source.slice(end + '</section>'.length)
 }

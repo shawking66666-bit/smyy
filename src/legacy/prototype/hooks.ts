@@ -217,6 +217,7 @@ export interface PrototypeAnalysisHooks {
   beginProblem: () => void
   /** 附件没传上去的原因，等待气泡如实显示 */
   attachFailureText: () => string
+  openingStatus?: () => string
   /** 传上去了、但这一轮 run 已经发过请求、智能体读不到的附件 */
   lateAttachments: () => CaseAttachment[]
   /** 「带上刚传的附件重新分析」：丢结果、留附件，重新发起一次 */

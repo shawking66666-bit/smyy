@@ -71,7 +71,7 @@ import {
   isSettledAction,
   type FollowStopReason,
 } from '@/utils/analysis/followPolicy'
-import { judgeSessionUsable, settleThread } from '@/utils/analysis/sessionProbe'
+import { isFreshThread, judgeSessionUsable, settleThread } from '@/utils/analysis/sessionProbe'
 import { createUuid } from '@/utils/uuid'
 import { commandedPhase, isPaperArtifactPath, phaseFromArtifacts, phaseFromLedger, phaseOrder, type TaskPhase } from '@/utils/analysis/taskPhase'
 import { getTask, patchTask } from '@/stores/tasks'
@@ -112,7 +112,8 @@ import type { ArtifactNode } from '@/types/sandbox'
 
 import {
   carryUploaded, heldFiles, heldUploaded, uploadedBlobs,
-  hasProblemFile, heldList, problemFiles, resetHeld, resolveCase, uploadHeld, uploadedOf,
+  activateTaskAttachments, detachTaskAttachments,
+  hasProblemFile, heldList, problemFiles, resetHeld, resolveCase, uploadHeld, uploadHeldBatch, uploadedForAnalysis, uploadedOf,
   type AttachKind, type AttachScope, type CaseAttachment, type CaseRef,
 } from './analysis/caseInput'
 import { readThreadMap, rotateThread, sessionReady, threadOf } from './analysis/sessionBindings'
@@ -303,14 +304,19 @@ export async function removeHeld(scope: AttachScope, key: string): Promise<void>
 export async function uploadHeldNow(scope: AttachScope): Promise<string[]> {
   const cur = state.current
   if (!cur || !heldFiles[scope].length) return []
+  const signal = localRunSignal()
+  if (openingPreparation) {
+    await openingPreparation.catch(() => {})
+    if (signal.aborted || !heldFiles[scope].length) return []
+  }
   const before = new Set(heldUploaded[scope].map((a) => a.attachment_id))
-  let failed = await uploadHeld(scope, threadOf(cur.caseId))
+  let failed = await uploadHeld(scope, threadOf(cur.caseId), signal)
   if (failed.some(sessionMissing)) {
     /* 会话已被别的账号登记（换账号后残留的旧 threadId）→ 换一个会话再传一次。
        不换的话这份文件永远传不上去，用户只看到一句没头没尾的「会话不存在」。
        换会话同时意味着本任务早先传上去的附件也在旧会话里 —— 一并搬过来。 */
     const fresh = rotateThread(cur.caseId)
-    failed = [...(await carryUploaded(fresh)), ...(await uploadHeld(scope, fresh))]
+    failed = [...(await carryUploaded(fresh, signal)), ...(await uploadHeld(scope, fresh, signal))]
   }
   /* 这一轮 run 已经发过请求了吗？发过了，刚传上来的这份就不在那一轮里 —— 智能体读不到。
      记下来，让界面如实说清楚（否则用户只看到一个绿色的「已上传」，以为智能体已经看到） */
@@ -376,6 +382,10 @@ export function attachFailureText(): string {
  */
 const sessionMissing = (s: string): boolean => s.includes('会话不存在')
 
+export function analysisOpeningStatus(): string {
+  return state.status === 'running' ? state.openingStatus : ''
+}
+
 /**
  * 这座会话**现在还能不能接着用**：归属是我的 + 没被删过，两件事一起问。
  *
@@ -401,6 +411,7 @@ const sessionMissing = (s: string): boolean => s.includes('会话不存在')
  * 列表请求本身失败（网络抖动 / 后端没起）。
  */
 async function sessionUsable(threadId: string): Promise<boolean> {
+  if (isFreshThread(threadId)) return true
   try {
     return judgeSessionUsable(await listSessions(AGENT_ID, true), threadId)
   } catch {
@@ -511,7 +522,7 @@ async function ownedThreadForRun(
 }
 
 /**
- * 附件上路：先确认会话能用，再登记，最后上传。
+ * 核对复用会话后上传附件。新建的主会话可由首传登记。
  *
  * 返回真正落地的 threadId 与没能传上去的原因（空数组表示都成了）。
  * 没有待上传附件、也没换过会话时直接返回，一次网络请求都不发 —— 老路径零额外调用。
@@ -531,6 +542,7 @@ async function prepareAttachments(
   rotated = false,
   handle: TaskHandle | null = null,
   signal: AbortSignal = taskScopeSignal(),
+  onUpload?: (uploaded: number, total: number) => void,
 ): Promise<{ threadId: string; failed: string[] }> {
   if (handle && !isTaskHandleCurrent(handle)) throw new Error('任务身份已变化')
   const pending = heldFiles.home.length + heldFiles.work.length
@@ -560,18 +572,30 @@ async function prepareAttachments(
     tid = rotateThread(caseId, handle?.taskId)
     fresh = true
   }
-  /* ② 把会话登记出来：登记发生在第一次 run 被处理时，而上传接口按 owner 校验，
-        没登记的会话必然 404。登记不了（后端没起 / 超时）就到此为止 ——
-        别把「后端没起来」误判成「会话不属于我」而白换一座会话。 */
-  await ensureSession(tid, opening, signal)
   signal.throwIfAborted()
   if (handle && !isTaskHandleCurrent(handle)) throw new Error('任务身份已变化')
-  /* ③ 换过会话的那批文件先搬进新会话，再把本轮待传的传上去 */
-  const moved = fresh ? await carryUploaded(tid) : []
-  return {
-    threadId: tid,
-    failed: [...moved, ...(await uploadHeld('home', tid)), ...(await uploadHeld('work', tid))],
+  const canClaimOnUpload = pending > 0 && isFreshThread(tid) && tid.startsWith('main-')
+    && !(fresh && carryable)
+  if (!canClaimOnUpload) {
+    await ensureSession(tid, opening, signal)
+    if (handle && !isTaskHandleCurrent(handle)) throw new Error('任务身份已变化')
   }
+
+  const moved = fresh ? await carryUploaded(tid, signal) : []
+  const scopes = ['home', 'work'] as const
+  let uploadedCount = 0
+  let failed = await uploadHeldBatch(scopes, tid, signal, (uploaded, total) => {
+    uploadedCount = uploaded
+    onUpload?.(uploaded, total)
+  })
+  // 旧平台要求先初始化。只在整批都明确因会话缺失被拒时回退，避免重复上传成功项。
+  if (canClaimOnUpload && !uploadedCount && failed.length && failed.every(sessionMissing)) {
+    onUpload?.(0, 0)
+    await ensureSession(tid, opening, signal)
+    if (handle && !isTaskHandleCurrent(handle)) throw new Error('任务身份已变化')
+    failed = await uploadHeldBatch(scopes, tid, signal, onUpload)
+  }
+  return { threadId: tid, failed: [...moved, ...failed] }
 }
 
 /**
@@ -632,10 +656,13 @@ function localRunSignal(): AbortSignal {
   return AbortSignal.any([taskScopeSignal(), localRunController.signal])
 }
 
+let openingPreparation: Promise<unknown> | null = null
+
 function stopLocalRuns(): void {
   const previous = localRunController
   localRunController = new AbortController()
   previous.abort()
+  openingPreparation = null
   state.inflight = null
 }
 
@@ -647,6 +674,7 @@ const state = {
   failure: '',
   /** 附件没传上去的原因（后端不可用等）；空表示本次没有附件问题 */
   attachFailure: '',
+  openingStatus: '',
   progress: { textLength: 0, toolCalls: 0, lastTool: '' },
   startedAt: 0,
   skipped: false,
@@ -2685,6 +2713,7 @@ export function start(c: CaseRef): Promise<void> {
   if (state.status === 'done' && state.current?.caseId === c.caseId && state.taskId === (task?.id || '')) return Promise.resolve()
   if (state.inflight && state.current?.caseId === c.caseId && state.taskId === (task?.id || '')) return state.inflight
   if (state.current?.caseId !== c.caseId || state.taskId !== (task?.id || '')) resetRuns()
+  activateTaskAttachments(task?.id || c.caseId, true)
   const scopeSignal = localRunSignal()
   state.taskId = task?.id || ''
   if (taskHandle) setTaskExecution(taskHandle, 'running')
@@ -2694,6 +2723,7 @@ export function start(c: CaseRef): Promise<void> {
   state.failure = ''
   state.attachFailure = ''
   state.skipped = false
+  state.openingStatus = '正在准备会话'
   state.progress = { textLength: 0, toolCalls: 0, lastTool: '' }
   state.startedAt = Date.now()
   state.harvesting = false
@@ -2716,20 +2746,40 @@ export function start(c: CaseRef): Promise<void> {
   })
   /* 本轮的起跑时刻：等产物时用它把「上一轮留下的同名产物」挡在外面 */
   const startedAt = state.startedAt
+  const preparationStarted = performance.now()
+  let uploadStarted: number | undefined
+  let firstProgressPending = true
 
-  /* 首页选的附件：先登记会话再上传，然后才拼请求 —— 提示词里写「已提供」
+  /* 等本轮附件全部有结果后，再拼正式分析请求 —— 提示词里写「已提供」
      还是「未提供」，取决于这一步真的成了没有。单个文件传失败时仍保留已传的文件。 */
   let gateDetached = false
   let analysisSubmitted = false
-  const p = ownedThreadForRun(c.caseId, taskHandle)
+  const preparation = ownedThreadForRun(c.caseId, taskHandle)
     .then(({ threadId, rotated }) => {
       scopeSignal.throwIfAborted()
       return prepareAttachments(c.caseId, threadId,
-        task?.displayTitle || agentOpening(c.title, c.source === 'user' ? c.text : ''), rotated, taskHandle, scopeSignal)
+        task?.displayTitle || agentOpening(c.title, c.source === 'user' ? c.text : ''), rotated, taskHandle, scopeSignal,
+        (uploaded, total) => {
+          if (scopeSignal.aborted || (taskHandle && !isTaskHandleCurrent(taskHandle))) return
+          if (total) uploadStarted ??= performance.now()
+          state.openingStatus = total ? '正在上传附件' : '正在准备会话'
+          if (uploaded > 0) state.openingStatus += `（已完成 ${uploaded}/${total}）`
+          agentDetail('analysis', state.openingStatus)
+        })
     })
-    .then(async (prep) => {
+  openingPreparation = preparation
+  const p = preparation.finally(() => {
+    if (openingPreparation === preparation) openingPreparation = null
+  }).then(async (prep) => {
       scopeSignal.throwIfAborted()
       if (taskHandle && !isTaskHandleCurrent(taskHandle)) throw new Error('任务身份已变化')
+      const uploadEnded = performance.now()
+      performance.measure('smyy:opening:prepare', { start: preparationStarted, end: uploadStarted ?? uploadEnded })
+      if (uploadStarted !== undefined) {
+        performance.measure('smyy:opening:upload', { start: uploadStarted, end: uploadEnded })
+      }
+      state.openingStatus = '正在提交分析'
+      if (prep.failed.length) state.attachFailure = prep.failed.join('；')
       /* 会话 id 到这里才真正定下来（`ownedThreadForRun` / `prepareAttachments` 都可能换过）——
          回写一次，让任务仓别再抱着一条后端不认的死会话 */
       onThreadLanded?.(c.caseId, prep.threadId, taskHandle)
@@ -2742,18 +2792,21 @@ export function start(c: CaseRef): Promise<void> {
       }
       /* 会话一旦落地就盯上：流收尾之后，后端唤醒产生的闸门只能靠守望层扫回来 */
       watchSession(prep.threadId, c.caseId)
-      if (prep.failed.length) state.attachFailure = prep.failed.join('；')
       const withAtt: CaseRef = {
         ...c,
-        attachments: [...c.attachments, ...uploadedOf('home'), ...uploadedOf('work')],
+        attachments: [...c.attachments, ...uploadedForAnalysis()],
       }
       state.current = withAtt
       /* 记下这一轮真正带出去的附件 —— 之后在工作台里补传的就能据此认出「本轮读不到」 */
       state.sentIds = withAtt.attachments.filter((a) => a.uploaded).map((a) => a.attachment_id)
       state.lateIds = []
       agentDetail('analysis', '会话已就绪，正在把题面交给智能体…')
+      state.openingStatus = ''
       analysisSubmitted = true
-      return runProblemAnalysis(buildRequest(withAtt), {
+      const request = buildRequest(withAtt)
+      const analysisSent = performance.now()
+      performance.measure('smyy:opening:submit', { start: uploadEnded, end: analysisSent })
+      return runProblemAnalysis(request, {
         signal: scopeSignal,
         /* 会话可能刚被换过（旧 threadId 属于别的账号）——用真正落地的那个，
            否则 run 又落回别人的会话，产物本账号读不到 */
@@ -2774,6 +2827,14 @@ export function start(c: CaseRef): Promise<void> {
         onEvent: (ev) => {
           if (scopeSignal.aborted) return
           if (taskHandle && !isTaskHandleCurrent(taskHandle)) return
+          if (ev.type === 'RUN_STARTED') {
+            sessionReady.add(prep.threadId)
+            settleThread(prep.threadId)
+          }
+          if (firstProgressPending && /^(TEXT_MESSAGE_CONTENT|TOOL_CALL_START|REASONING_MESSAGE_(CONTENT|DELTA)|THINKING_(TEXT_MESSAGE_CONTENT|BLOCK_DELTA)|SUBAGENT_THINKING)$/.test(ev.type)) {
+            performance.measure('smyy:opening:first-progress', { start: analysisSent, end: performance.now() })
+            firstProgressPending = false
+          }
           liveFeed(ev, liveBox)
           agentStreamEvent('analysis', ev)
         },
@@ -2901,6 +2962,7 @@ export async function reuse(c: CaseRef): Promise<boolean> {
   const scopeSignal = localRunSignal()
   const task = taskForCase(c.caseId)
   const titleHandle = task ? captureTask(task.id) : null
+  activateTaskAttachments(task?.id || c.caseId)
   /* 进工作台就先盯上这个会话（幂等）。
      为什么放在最前面而不是「有产物才盯」：刷新后本地没有任何 run 在跑，而后台可能
      正挂着一张闸门 —— 这时候**恰恰没有产物**，若等产物才登记就永远扫不到它。
@@ -2960,6 +3022,7 @@ export function reset(): void {
   state.outcome = null
   state.failure = ''
   state.attachFailure = ''
+  state.openingStatus = ''
   state.progress = { textLength: 0, toolCalls: 0, lastTool: '' }
   state.step = 0
   askWaitNote = ''
@@ -2980,6 +3043,7 @@ export function reset(): void {
  */
 export function resetRuns(): void {
   reset()
+  detachTaskAttachments()
   if (state.gate?.owner === 'analysis' && !state.gate.adopt) state.inflight = null
   clearGate(GATE_DETACHED)
   state.current = null

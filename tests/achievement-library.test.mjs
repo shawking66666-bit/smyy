@@ -552,3 +552,53 @@ test('第二轮 BUG-017/020 兼容缺阶段及旧版 pendingWork，不放过冲�
   parent = {running:false}
   await check(false)
 })
+
+
+test('删除完成前发出的成果目录刷新不会恢复已删除的原会话', async t => {
+  const reader = readerFor(t)
+  await reader.refresh()
+  assert.equal(reader.sessions.value[0].sessionId, 'main-a')
+
+  let release
+  const awaited = new Promise(resolve => { release = resolve })
+  const original = respond
+  respond = async (url, init) => {
+    if (new URL(url).pathname.endsWith('/sessions')) {
+      await awaited
+      return Response.json(listing)
+    }
+    return original(url, init)
+  }
+  const refresh = M.refreshTaskDirectory()
+  M.forgetTaskDirectorySession('main-a')
+  release()
+  await refresh
+  assert.equal(M.taskDirectory.value.some(item => item.sessionId === 'main-a'), false)
+})
+
+test('历史任务单与成果库标题清洗：剥离尾部系统引导语并优先保留干净赛题名', async t => {
+  const reader = readerFor(t)
+  const agent = M.taskScope.value.agentId
+  listing = [
+    { sessionId: 'main-prompt-suffix', title: '烟幕干扰弹的投放策略 这是一道数学建模...', summary: '', updatedAt: '2026-12-10T10:00:00Z', archivedAt: null },
+    { sessionId: 'main-trunc-snapshot', title: '某市需要依据近三年早高峰地铁刷卡数据预测客流，并给出方案...', summary: '', updatedAt: '2026-12-10T09:00:00Z', archivedAt: null },
+    { sessionId: 'main-manual-short', title: 'main-a', summary: '', updatedAt: '2026-12-10T08:00:00Z', archivedAt: null },
+  ]
+  overrides[`/api/agents/${agent}/sessions/main-prompt-suffix/extensions`] = () => Response.json({ entries: [] })
+  overrides[`/api/agents/${agent}/sessions/main-trunc-snapshot/extensions`] = () => Response.json({
+    entries: [{ key: 'smyy.workbench', value: JSON.stringify({ v: 1, updatedAt: 100, title: '题目：城市交通规划\n正文', displayTitle: '城市交通规划' }) }],
+  })
+  await reader.refresh()
+  const dirSuffix = M.taskDirectory.value.find(item => item.sessionId === 'main-prompt-suffix')
+  const dirSnapshot = M.taskDirectory.value.find(item => item.sessionId === 'main-trunc-snapshot')
+  const dirManual = M.taskDirectory.value.find(item => item.sessionId === 'main-manual-short')
+  assert.equal(dirSuffix?.title, '烟幕干扰弹的投放策略')
+  assert.equal(dirSuffix?.fullTitle, '烟幕干扰弹的投放策略')
+  assert.equal(dirSnapshot?.title, '城市交通规划')
+  assert.equal(dirSnapshot?.fullTitle, '城市交通规划')
+  assert.equal(dirManual?.title, 'main-a')
+  assert.deepEqual(
+    reader.sessions.value.map(item => [item.sessionId, item.title, item.fullTitle]),
+    M.taskDirectory.value.map(item => [item.sessionId, item.title, item.fullTitle]),
+  )
+})

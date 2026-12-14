@@ -13,6 +13,7 @@ import { useUserStore } from '@/stores/user'
 import { preserveStickyNavScroll } from '@/utils/tabScroll'
 import { TASK_TITLE_MAX_LENGTH } from '@/utils/achievementTitle'
 
+const props = defineProps<{ deleteTask?: (localTaskId: string, sessionId: string) => Promise<boolean> }>()
 const library = createAchievementLibrary()
 const SavedAchievementPreview = defineAsyncComponent(() => import('@/components/SavedAchievementPreview.vue'))
 const { sessions, loading, error, deletingId, savingId, trash } = library
@@ -35,7 +36,10 @@ const renameValue = ref('')
 const renaming = ref(false)
 const renameInput = ref<HTMLInputElement | null>(null)
 /* 删除确认弹窗 */
-const deleteTarget = ref<AchievementSession | null>(null)
+const deleteTarget = ref<{ session: AchievementSession; task: boolean } | null>(null)
+const deletingTask = ref(false)
+const deleteError = ref('')
+const deleteBusy = computed(() => deletingTask.value || !!deletingId.value)
 
 /* 搜索与本地分页：成果列表是前端拼装的全量数组（agent-platform 会话接口无分页参数），
    与佣金记录同口径——单用户成果量级有限，不值得为此改后端接口 */
@@ -193,22 +197,48 @@ async function confirmRename() {
   } finally { renaming.value = false }
 }
 
-/* ── 删除：确认弹窗，写 smyy 后端的删除清单（工作台对话与原始文件保留） ── */
-function askDelete(session: AchievementSession) {
+function askDelete(session: AchievementSession, task = false) {
   renameTarget.value = null
-  deleteTarget.value = session
+  deleteError.value = ''
+  deleteTarget.value = { session, task }
 }
+
 function closeDelete() {
-  if (!deletingId.value) deleteTarget.value = null
+  if (!deleteBusy.value) deleteTarget.value = null
 }
+
 async function confirmDelete() {
   const target = deleteTarget.value
-  if (!target || deletingId.value) return
-  if (await library.remove(target.sessionId)) deleteTarget.value = null
+  const scope = taskScope.value
+  if (!target || !scope || deleteBusy.value) return
+  const { session, task } = target
+  if (!task) {
+    if (await library.remove(session.sessionId) && deleteTarget.value === target) deleteTarget.value = null
+    return
+  }
+
+  if (!props.deleteTask) return
+  deletingTask.value = true
+  deleteError.value = ''
+  try {
+    const deleted = await props.deleteTask(session.localTaskId || '', session.localOnly ? '' : session.sessionId)
+    if (taskScope.value !== scope || deleteTarget.value !== target) return
+    if (!deleted) {
+      deleteError.value = '删除未确认，请重试'
+      return
+    }
+    deleteTarget.value = null
+    await library.refresh()
+  } catch {
+    if (taskScope.value === scope && deleteTarget.value === target) deleteError.value = '删除未确认，请重试'
+  } finally {
+    if (taskScope.value === scope) deletingTask.value = false
+  }
 }
 
 const stopScope = watch(taskScope, () => {
   renameTarget.value = null; deleteTarget.value = null; actionError.value = ''
+  deletingTask.value = false; deleteError.value = ''
   void library.refresh()
 }, { flush: 'sync' })
 onMounted(() => void library.refresh())
@@ -280,7 +310,8 @@ onBeforeUnmount(() => { stopScope(); library.dispose() })
           <template v-if="!trash">
             <button v-if="session.sourceAvailable && !session.localOnly" class="ach-btn" type="button" :disabled="!!savingId" @click="library.save(session)">{{ savingId === session.sessionId ? '保存中' : session.savedFiles.length ? '更新成果' : '保存成果' }}</button>
             <button v-if="!session.localOnly" class="ach-btn" type="button" :aria-label="`重命名 ${session.title || '未命名赛题'}`" @click="askRename(session)">重命名</button>
-            <button v-if="session.savedFiles.length" class="ach-btn" type="button" :disabled="!!deletingId" @click="askDelete(session)">移入回收站</button>
+            <button v-if="session.savedFiles.length" class="ach-btn" type="button" :disabled="deleteBusy" @click="askDelete(session)">移入回收站</button>
+            <button v-if="props.deleteTask && (session.localTaskId || session.sourceAvailable === true)" class="ach-btn danger" type="button" :disabled="deleteBusy || !!savingId || !!openingId" :aria-label="`删除任务 ${fullTitleOf(session)}`" @click="askDelete(session, true)"><Delete aria-hidden="true" />删除任务</button>
             <button v-if="session.localOnly || session.sourceAvailable !== false" class="ach-btn primary" type="button" :disabled="!!openingId" @click="openEditor(session)"><ChatLineRound aria-hidden="true" />{{ session.localOnly ? '继续任务' : '返回原对话' }} <ArrowRight aria-hidden="true" /></button>
             <button v-else-if="session.savedFiles.length" class="ach-btn primary" type="button" :disabled="!!openingId" @click="newConversation(session)">{{ openingId === session.sessionId ? '正在带入成果' : '带入新对话' }} <ArrowRight aria-hidden="true" /></button>
           </template>
@@ -330,14 +361,23 @@ onBeforeUnmount(() => { stopScope(); library.dispose() })
         </div>
       </Transition>
       <Transition name="ach-modal">
-        <div v-if="deleteTarget" class="ach-mask" @click.self="closeDelete">
+        <div v-if="deleteTarget" class="ach-mask" @click.self="closeDelete" @keydown.esc.stop="closeDelete">
           <div class="ach-modal" role="dialog" aria-modal="true" aria-labelledby="ach-delete-title">
             <button class="ach-modal-close" type="button" aria-label="关闭" @click="closeDelete">×</button>
-            <h3 id="ach-delete-title" class="ach-modal-title">移入回收站</h3>
-            <p class="ach-modal-text">将《<span class="ach-modal-name" :title="fullTitleOf(deleteTarget)">{{ deleteTarget.title || '未命名赛题' }}</span>》移入回收站？<span class="ach-modal-hint">可以从回收站恢复 原对话和运行记录继续保留</span></p>
+            <h3 id="ach-delete-title" class="ach-modal-title">{{ deleteTarget.task ? '删除任务' : '移入回收站' }}</h3>
+            <p class="ach-modal-text">
+              {{ deleteTarget.task ? '删除' : '将' }}《<span class="ach-modal-name" :title="fullTitleOf(deleteTarget.session)">{{ fullTitleOf(deleteTarget.session) }}</span>》{{ deleteTarget.task ? '？' : '移入回收站？' }}
+              <span v-if="deleteTarget.task" class="ach-modal-hint">
+                {{ deleteTarget.session.localOnly ? '删除后无法恢复此草稿' : '原对话、运行记录和未独立保存的成果将被删除，无法恢复' }}
+                {{ deleteTarget.session.savedFiles.length ? '已独立保存的成果仍可查看' : '' }}
+              </span>
+              <span v-else class="ach-modal-hint">可以从回收站恢复 原对话和运行记录继续保留</span>
+            </p>
+            <p v-if="deleteTarget.task" class="ach-time">更新于 {{ timeOf(deleteTarget.session) }}</p>
+            <p v-if="deleteError" class="achievement-error" role="alert">{{ deleteError }}</p>
             <div class="ach-modal-actions">
-              <button class="ach-btn" type="button" :disabled="!!deletingId" @click="closeDelete">取消</button>
-              <button class="ach-btn primary" type="button" :disabled="!!deletingId" @click="confirmDelete">{{ deletingId ? '处理中' : '移入回收站' }}</button>
+              <button class="ach-btn" type="button" :disabled="deleteBusy" @click="closeDelete">取消</button>
+              <button class="ach-btn" :class="deleteTarget.task ? 'danger' : 'primary'" type="button" :disabled="deleteBusy" @click="confirmDelete">{{ deleteBusy ? '处理中' : deleteTarget.task ? '确认删除' : '移入回收站' }}</button>
             </div>
           </div>
         </div>

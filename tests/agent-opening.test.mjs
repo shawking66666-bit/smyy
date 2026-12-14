@@ -23,8 +23,8 @@ const bundled = await build({
     export { buildAnimationPrompt } from '@/api/animRun';
     export { buildCodePrompt } from '@/api/codeRun';
     export { agentOpening, buildSessionReadyPrompt } from '@/utils/agentOpening';
-    export { resolveCase, buildRequest, buildAskPrompt, prepareAttachments, holdFiles, resetHeld, syncProblemTitle, start, resetRuns, failureText, heldList } from '@/stores/analysis';
-    export { beginTask, captureTask, getTask, patchTask, setTaskCase, setTaskThread } from '@/stores/tasks';
+    export { resolveCase, buildRequest, buildAskPrompt, prepareAttachments, holdFiles, resetHeld, syncProblemTitle, start, resetRuns, failureText, heldList, analysisOpeningStatus, attachFailureText } from '@/stores/analysis';
+    export { beginTask, captureTask, getTask, patchTask, selectTask, setTaskCase, setTaskThread } from '@/stores/tasks';
     export { workTaskTitle } from '@/utils/workTaskTitle';
     export { refreshTaskScope } from '@/stores/taskScope';
     export { normalizeContract } from '@/utils/analysis/normalize';
@@ -352,7 +352,7 @@ for (const { reason, state, sealed, missingSession } of [
   }
 })
 
-function titleTask(title = 'C题') {
+function titleTask(title = 'C题', existing = true) {
   const jwt = `header.${Buffer.from(JSON.stringify({ userId: 'opening-user', exp: 4_000_000_000 })).toString('base64url')}.signature`
   for (const key of ['access_token', 'agent_access_token']) localStorage.setItem(key, jwt)
   for (const key of ['user_id', 'agent_user_id']) localStorage.setItem(key, 'opening-user')
@@ -360,7 +360,7 @@ function titleTask(title = 'C题') {
   const task = M.beginTask({ title, protoId: '', fromDetail: false, paperNames: ['C题.pdf'] })
   const ref = M.resolveCase('', title === 'C题' ? '' : title, false, false, ['C题.pdf'])
   M.setTaskCase(task.id, ref.caseId)
-  M.setTaskThread(task.id, `session-${task.id}`)
+  if (existing) M.setTaskThread(task.id, `session-${task.id}`)
   return { task: M.getTask(task.id), ref, handle: M.captureTask(task.id) }
 }
 
@@ -497,4 +497,181 @@ test('第二轮 BUG-021 编辑后的标题优先于示例文件，保留原始�
     assert.equal(M.workTaskTitle(M.getTask(task.id)), '修改后的城市交通调度研究')
     assert.equal(M.buildRequest(ref).problem.text,input)
   } finally { M.resetHeld() }
+})
+
+
+const sample = 'public/samples/2026-national-c/'
+const openingSse = (...events) => new Response(
+  events.map(event => 'data: ' + JSON.stringify(event) + '\n\n').join(''),
+  { headers: { 'Content-Type': 'text/event-stream' } },
+)
+
+
+
+test('新主会话并行首传四份文件，部分失败可重试，正式分析只引用成功项', async t => {
+  M.resetRuns()
+  M.resetHeld()
+  t.after(() => { M.resetRuns(); M.resetHeld() })
+  const { task, ref } = titleTask('请分析某城市公交排班的候车时间和行驶里程，根据输入表计算客流统计。', false)
+  const files = ['附件1.xlsx', '附件2.xlsx', 'C题.pdf', '附件3.xlsx'].map(name =>
+    new File([fs.readFileSync(path.join(root, sample, name))], name))
+  M.holdFiles('home', files.slice(0, 2), 'data')
+  M.holdFiles('home', files.slice(2, 3), 'problem')
+  M.holdFiles('home', files.slice(3), 'data')
+
+  const calls = []
+  const uploads = new Map()
+  const seen = new Set()
+  const request = () => new Promise(resolve => { wake = resolve })
+  let wake = () => {}
+  let first = request()
+  t.mock.method(globalThis, 'fetch', (url, init) => {
+    const pathname = new URL(url).pathname
+    if (pathname.endsWith('/attachments')) {
+      const name = init.body.get('file').name
+      calls.push(name)
+      return new Promise(resolve => {
+        uploads.set(name, success => {
+          uploads.delete(name)
+          if (success) seen.add(name)
+          resolve(success
+            ? Response.json({ fileName: name, ref: '@uploads/' + name }, { status: 201 })
+            : Response.json({ message: '文件暂时不可用' }, { status: 422 }))
+        })
+        wake()
+      })
+    }
+    if (pathname.includes('/agui/run/')) {
+      const input = JSON.parse(init.body)
+      calls.push(input)
+      return openingSse({type:'RUN_STARTED'}, {type:'TEXT_MESSAGE_CONTENT', delta:'读取附件'},
+        {type:'RUN_ERROR', message:'测试结束'})
+    }
+    if (pathname.endsWith('/sessions')) return Promise.resolve(Response.json([
+      {sessionId:M.getTask(task.id).threadId, title:M.getTask(task.id).displayTitle},
+    ]))
+    return Promise.resolve(Response.json({}))
+  })
+  const run = M.start(ref)
+  assert.equal(M.analysisOpeningStatus(), '正在准备会话')
+  await first
+  assert.deepEqual(calls, ['C题.pdf', '附件1.xlsx'])
+  assert.equal(M.analysisOpeningStatus(), '正在上传附件')
+  let next = request()
+  uploads.get('附件1.xlsx')(true)
+  await next
+  assert.deepEqual([...uploads.keys()], ['C题.pdf', '附件2.xlsx'])
+  next = request()
+  uploads.get('附件2.xlsx')(false)
+  await next
+  assert.equal(M.analysisOpeningStatus(), '正在上传附件（已完成 1/4）')
+  assert.equal(calls.length, 4)
+  uploads.get('附件3.xlsx')(true)
+  uploads.get('C题.pdf')(true)
+  await run
+
+  const firstRun = calls[4]
+  assert.equal(calls.length, 5)
+  assert.match(firstRun.threadId, /^main-/)
+  assert.ok(!firstRun.messages[0].id.startsWith('u-ready-'))
+  for (const name of seen) assert.ok(firstRun.messages[0].content[0].text.includes('@uploads/' + name))
+  assert.doesNotMatch(firstRun.messages[0].content[0].text, /附件2.xlsx/)
+  assert.match(M.attachFailureText(), /附件2.xlsx/)
+  assert.equal(M.heldList('home').find(file => file.name === '附件2.xlsx').uploaded, false)
+
+  first = request()
+  const retry = M.start(ref)
+  await first
+  assert.deepEqual([...uploads.keys()], ['附件2.xlsx'])
+  uploads.get('附件2.xlsx')(true)
+  await retry
+  assert.equal(calls.length, 7)
+  assert.equal(calls[6].threadId, firstRun.threadId)
+  const prompt = calls[6].messages[0].content[0].text
+  let last = -1
+  for (const file of files) {
+    const index = prompt.indexOf('@uploads/' + file.name)
+    assert.ok(index > last, file.name)
+    last = index
+  }
+})
+
+test('旧平台首传返回会话不存在时初始化一次，再上传并正式分析', async t => {
+  M.resetRuns()
+  M.resetHeld()
+  t.after(() => { M.resetRuns(); M.resetHeld() })
+  const { ref } = titleTask('请分析某城市公交发车间隔，参考输入的站点表和各时段客流。', false)
+  M.holdFiles('home', [new File(['测试'], '题面.txt')], 'problem')
+  const calls = []
+  t.mock.method(globalThis,'fetch',async (url,init) => {
+    const pathname = new URL(url).pathname
+    if (pathname.endsWith('/attachments')) {
+      calls.push('upload')
+      if (calls.length === 1) return Response.json({ message:'会话不存在' }, { status:404 })
+      return Response.json({ ref:'@uploads/problem.txt', fileName:'题面.txt' }, { status:201 })
+    }
+    if (pathname.includes('/agui/run/')) {
+      const message = JSON.parse(init.body).messages[0]
+      if (message.id.startsWith('u-ready-')) {
+        calls.push('ready')
+        return openingSse({type:'RUN_FINISHED'})
+      }
+      calls.push('analysis')
+      assert.match(message.content[0].text, /@uploads\/problem.txt/)
+      return openingSse({type:'RUN_ERROR',message:'测试结束'})
+    }
+    return Response.json([])
+  })
+  await M.start(ref)
+  assert.deepEqual(calls, ['upload','ready','upload','analysis'])
+  assert.equal(M.attachFailureText(), '')
+})
+
+test('切换任务取消首传，旧附件不混入新题，切回可重试', async t => {
+  M.resetRuns()
+  M.resetHeld()
+  t.after(() => { M.resetRuns(); M.resetHeld() })
+  const first = titleTask('请分析第一组城市公交运行数据及其提供的线路表。', false)
+  M.holdFiles('home',[new File(['old'], 'old.xlsx')])
+  let release
+  let notify
+  const started = new Promise(resolve => { notify = resolve })
+  const requests = []
+  t.mock.method(globalThis,'fetch', (url,init) => {
+    const pathname = new URL(url).pathname
+    if (pathname.endsWith('/attachments')) {
+      const name = init.body.get('file').name
+      requests.push(name)
+      if (requests.length === 1) return new Promise(resolve => {
+        release = () => resolve(Response.json({ref:'@uploads/old.xlsx',fileName:name}))
+        notify(init.signal)
+      })
+      return Promise.resolve(Response.json({ref:'@uploads/'+name,fileName:name}))
+    }
+    if (pathname.includes('/agui/run/')) {
+      requests.push(JSON.parse(init.body).messages[0].content[0].text)
+      return Promise.resolve(openingSse({type:'RUN_ERROR',message:'测试结束'}))
+    }
+    return Promise.resolve(Response.json([]))
+  })
+  const running = M.start(first.ref)
+  const signal = await started
+  M.resetRuns()
+  assert.equal(signal.aborted, true)
+  assert.deepEqual(M.heldList('home'), [])
+  release()
+  await running
+
+  const second = titleTask('请分析另一组公交运行数据，根据附件计算各线路客流。', false)
+  M.holdFiles('home',[new File(['new'], 'new.xlsx')])
+  await M.start(second.ref)
+  assert.equal(requests[1], 'new.xlsx')
+  assert.match(requests[2], /@uploads\/new.xlsx/)
+  assert.doesNotMatch(requests[2], /old.xlsx/)
+  M.resetRuns()
+  M.selectTask(first.task.id)
+  await M.start(first.ref)
+  assert.equal(requests[3], 'old.xlsx')
+  assert.match(requests[4], /@uploads\/old.xlsx/)
+  assert.doesNotMatch(requests[4], /new.xlsx/)
 })

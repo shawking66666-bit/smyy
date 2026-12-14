@@ -159,11 +159,22 @@ export interface HeldFile {
 interface HeldEntry {
   file: File
   kind: AttachKind
+  order: number
 }
 
 export const heldFiles: Record<AttachScope, HeldEntry[]> = { home: [], work: [] }
 export const heldUploaded: Record<AttachScope, CaseAttachment[]> = { home: [], work: [] }
-const uploading: Record<AttachScope, boolean> = { home: false, work: false }
+const attachmentScopes = ['home', 'work'] as const
+const uploading = new Map<HeldEntry, { signal?: AbortSignal }>()
+const isUploading = (entry: HeldEntry): boolean => uploading.has(entry) && !uploading.get(entry)?.signal?.aborted
+const attachmentOrder = new WeakMap<CaseAttachment, number>()
+const compareAttachmentOrder = (a: CaseAttachment, b: CaseAttachment): number =>
+  (attachmentOrder.get(a) ?? -1) - (attachmentOrder.get(b) ?? -1)
+
+export function uploadedForAnalysis(): CaseAttachment[] {
+  return [...heldUploaded.home, ...heldUploaded.work].sort(compareAttachmentOrder)
+}
+let nextOrder = 0
 
 /**
  * 没过校验的文件（白名单 / 体积）。
@@ -192,6 +203,52 @@ export const uploadedBlobs: Record<AttachScope, Map<string, { file: File; kind: 
   work: new Map(),
 }
 
+type AttachmentDraft = Record<AttachScope, {
+  pending: HeldEntry[]
+  uploaded: CaseAttachment[]
+  blobs: typeof uploadedBlobs.home
+}>
+const drafts = new Map<string, AttachmentDraft>()
+let taskKey = ''
+const taskHomeFiles = new Set<HeldEntry>()
+
+export function detachTaskAttachments(): void {
+  if (!taskKey) return
+  const collect = (scope: AttachScope) => {
+    // 在首页新选的文件还没归到旧任务，保留给下一次开题。
+    const pending = scope === 'home' ? heldFiles.home.filter(entry => taskHomeFiles.has(entry)) : heldFiles.work
+    const draft = { pending, uploaded: heldUploaded[scope], blobs: uploadedBlobs[scope] }
+    heldFiles[scope] = scope === 'home' ? heldFiles.home.filter(entry => !taskHomeFiles.has(entry)) : []
+    heldUploaded[scope] = []
+    uploadedBlobs[scope] = new Map()
+    return draft
+  }
+  const draft = { home: collect('home'), work: collect('work') }
+  if (attachmentScopes.some(scope => draft[scope].pending.length || draft[scope].uploaded.length)) {
+    drafts.set(taskKey, draft)
+  }
+  taskKey = ''
+  taskHomeFiles.clear()
+}
+
+export function activateTaskAttachments(key: string, takeHome = false): void {
+  if (key !== taskKey) {
+    detachTaskAttachments()
+    const draft = drafts.get(key)
+    taskKey = key
+    if (draft) {
+      drafts.delete(key)
+      for (const scope of attachmentScopes) {
+        heldFiles[scope] = [...draft[scope].pending, ...heldFiles[scope]]
+        heldUploaded[scope] = draft[scope].uploaded
+        uploadedBlobs[scope] = draft[scope].blobs
+      }
+      for (const entry of draft.home.pending) taskHomeFiles.add(entry)
+    }
+  }
+  if (takeHome) for (const entry of heldFiles.home) taskHomeFiles.add(entry)
+}
+
 /** 选文件：先过白名单与体积，通过的留下来（kind 记录它算题目还是附件） */
 export function holdFiles(
   scope: AttachScope,
@@ -200,7 +257,7 @@ export function holdFiles(
   maxBytes?: number,
 ): { accepted: number; rejected: string[] } {
   const { accepted, rejected } = precheckFiles(files, maxBytes)
-  if (accepted.length) heldFiles[scope] = [...heldFiles[scope], ...accepted.map((file) => ({ file, kind }))]
+  if (accepted.length) heldFiles[scope] = [...heldFiles[scope], ...accepted.map((file) => ({ file, kind, order: nextOrder++ }))]
   if (rejected.length) {
     const stamp = Date.now()
     heldRejected[scope] = [
@@ -234,7 +291,7 @@ export function heldList(scope: AttachScope): HeldFile[] {
       key: `pending-${i}-${e.file.name}`,
       name: e.file.name,
       uploaded: false,
-      uploading: uploading[scope],
+      uploading: isUploading(e),
       kind: e.kind,
     })),
   ]
@@ -270,7 +327,12 @@ export function uploadedOf(scope: AttachScope): CaseAttachment[] {
 
 /** 清空。不传 scope 就清两个入口 */
 export function resetHeld(scope?: AttachScope): void {
-  const targets: AttachScope[] = scope ? [scope] : ['home', 'work']
+  if (!scope) {
+    drafts.clear()
+    taskKey = ''
+    taskHomeFiles.clear()
+  }
+  const targets = scope ? [scope] : attachmentScopes
   for (const s of targets) {
     heldFiles[s] = []
     heldUploaded[s] = []
@@ -285,43 +347,72 @@ export function resetHeld(scope?: AttachScope): void {
  * 不抛异常 —— 返回没传上去的原因列表，由调用方如实告诉用户。
  * 少一个附件不该把整条分析通道拖垮：传上去几个就用几个。
  */
-export async function uploadHeld(scope: AttachScope, threadId: string): Promise<string[]> {
-  const jobs = heldFiles[scope]
-  if (!jobs.length) return []
-  uploading[scope] = true
-  const failed: string[] = []
-  try {
-    for (const job of jobs) {
-      const f = job.file
+export function uploadHeld(scope: AttachScope, threadId: string, signal?: AbortSignal): Promise<string[]> {
+  return uploadHeldBatch([scope], threadId, signal)
+}
+
+export async function uploadHeldBatch(
+  scopes: readonly AttachScope[],
+  threadId: string,
+  signal?: AbortSignal,
+  onProgress?: (uploaded: number, total: number) => void,
+): Promise<string[]> {
+  const selected = scopes.flatMap(scope => heldFiles[scope]
+    .filter(entry => !isUploading(entry))
+    .map(entry => ({ scope, entry, failure: '' })))
+  const queue = [...selected].sort((a, b) =>
+    Number(b.entry.kind === 'problem') - Number(a.entry.kind === 'problem'))
+  if (!queue.length) return []
+
+  signal?.throwIfAborted()
+  const batch = { signal }
+  for (const { entry } of selected) uploading.set(entry, batch)
+  let uploaded = 0
+  let index = 0
+  const worker = async () => {
+    while (!signal?.aborted && index < queue.length) {
+      const job = queue[index++]
+      const { scope, entry } = job
+      const { file, kind, order } = entry
+      if (!heldFiles[scope].includes(entry)) continue
       try {
-        const item = await uploadAttachment(AGENT_ID, threadId, f)
+        const item = await uploadAttachment(AGENT_ID, threadId, file, signal)
+        if (signal?.aborted || !heldFiles[scope].includes(entry)) continue
         const id = item.ref || item.fileName
-        heldUploaded[scope].push({
-          /* 后端上传响应只有 fileName / ref（没有 fileId —— 类型里的 fileId 是理想化字段，
-             实测恒为 undefined）。ref 形如 `@uploads/<uuid>-<ascii 名>`，后端自己说它就是
-             「用户消息里应携带的引用文本」，所以拿它当附件 id：提示词里智能体可以照抄引用。
-             删的时候再去掉 `@uploads/` 前缀（删除端点要的是真实文件名）。 */
+        const attachment: CaseAttachment = {
           attachment_id: id,
           name: item.fileName,
-          media_type: f.type || 'application/octet-stream',
+          media_type: file.type || 'application/octet-stream',
           uploaded: true,
-          role: job.kind,
-        })
-        /* 原始 File 留一份 —— 单问深挖要在自己的会话里重传（见 uploadedBlobs 的说明） */
-        uploadedBlobs[scope].set(id, { file: f, kind: job.kind })
-        /* 传成一个摘一个 —— 而不是开头把待上传区清空：清空的话上传过程中
-           附件条会空掉，用户看不见「上传中」，只会看到东西先消失再出现 */
-        heldFiles[scope] = heldFiles[scope].filter((x) => x !== job)
-      } catch (e) {
-        failed.push(`「${f.name}」上传失败：${e instanceof Error ? e.message : '未知原因'}`)
-        /* 没传上去的留在待上传区 —— 附件条上继续显示「待上传」，下一次重试还会带上它。
-           直接丢掉的话，用户会以为已经传好了 */
+          role: kind,
+        }
+        attachmentOrder.set(attachment, order)
+        heldUploaded[scope].push(attachment)
+        // 重试成功的文件也回到原来的选择顺序。
+        heldUploaded[scope].sort(compareAttachmentOrder)
+        uploadedBlobs[scope].set(id, { file, kind })
+        heldFiles[scope] = heldFiles[scope].filter(candidate => candidate !== entry)
+        uploaded += 1
+        onProgress?.(uploaded, queue.length)
+      } catch (error) {
+        if (!signal?.aborted) {
+          const reason = error instanceof Error ? error.message : '未知原因'
+          job.failure = `「${file.name}」上传失败：${reason}`
+        }
       }
     }
-  } finally {
-    uploading[scope] = false
   }
-  return failed
+
+  try {
+    onProgress?.(0, queue.length)
+    await Promise.all([worker(), worker()])
+    signal?.throwIfAborted()
+    return selected.flatMap(job => job.failure ? [job.failure] : [])
+  } finally {
+    for (const { entry } of selected) {
+      if (uploading.get(entry) === batch) uploading.delete(entry)
+    }
+  }
 }
 
 /**
@@ -335,29 +426,35 @@ export async function uploadHeld(scope: AttachScope, threadId: string): Promise<
  * 拿不到原始 `File` 的（刷新或换账号后本地已清空）无从搬运：那种情况下文件本就在
  * 别的账号的会话里，按归属规则本账号也读不到 —— 只能请用户重传。
  */
-export async function carryUploaded(threadId: string): Promise<string[]> {
+export async function carryUploaded(threadId: string, signal?: AbortSignal): Promise<string[]> {
   const failed: string[] = []
-  for (const scope of ['home', 'work'] as AttachScope[]) {
+  for (const scope of attachmentScopes) {
     const entries = [...uploadedBlobs[scope].entries()]
     if (!entries.length) continue
     const next: CaseAttachment[] = []
     const blobs = new Map<string, { file: File; kind: AttachKind }>()
-    for (const [, held] of entries) {
+    for (const [previousId, held] of entries) {
+      signal?.throwIfAborted()
       try {
-        const item = await uploadAttachment(AGENT_ID, threadId, held.file)
+        const item = await uploadAttachment(AGENT_ID, threadId, held.file, signal)
+        signal?.throwIfAborted()
         const id = item.ref || item.fileName
-        next.push({
+        const attachment: CaseAttachment = {
           attachment_id: id,
           name: item.fileName,
           media_type: held.file.type || 'application/octet-stream',
           uploaded: true,
           role: held.kind,
-        })
+        }
+        const previous = heldUploaded[scope].find(item => item.attachment_id === previousId)
+        if (previous) attachmentOrder.set(attachment, attachmentOrder.get(previous) ?? -1)
+        next.push(attachment)
         blobs.set(id, held)
       } catch (e) {
         failed.push(`「${held.file.name}」没能带进新会话：${e instanceof Error ? e.message : '未知原因'}`)
       }
     }
+    signal?.throwIfAborted()
     heldUploaded[scope] = next
     uploadedBlobs[scope] = blobs
   }

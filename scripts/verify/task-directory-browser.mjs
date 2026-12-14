@@ -66,11 +66,10 @@ try{
  check(taskDirectory.value.length===17,'15条远端任务、1条独立归档和1条草稿均保留');
  check(taskDirectory.value.filter(item=>item.sessionId==='main-0').length===1,'保存包、本地绑定及远端会话仅出现一次');
  check(taskDirectory.value.filter(item=>item.title==='同名独立任务').length===15,'同名独立任务不误合并');
- document.querySelector('.task-trigger').click();await until(()=>document.querySelectorAll('.task-row').length===17&&!directoryLoading.value,'工作台任务列表');
- check(document.querySelector('.task-panel header').textContent.includes('17'),'工作台目录超过本机12条缓存限制');
- const missing=[...document.querySelectorAll('.task-row')].find(row=>row.textContent.includes('原会话已清理的成果'));
- check(missing.querySelector('.task-select').disabled,'原对话已清理的归档不冒充可继续执行');
- const remote=[...document.querySelectorAll('.task-row')].find(row=>row.textContent.includes('历史任务'));
+ document.querySelector('.task-trigger').click();await until(()=>document.querySelectorAll('.task-row').length===16&&!directoryLoading.value,'工作台任务列表');
+ check(document.querySelector('.task-panel header').textContent.includes('16'),'工作台目录仅列可切换会话，超过本机12条缓存限制');
+ check(document.querySelector('.task-archived-hint')?.textContent.includes('另有 1 条原对话已清理'),'原对话已清理条目通过顶部提示引导到我的成果');
+ const remote=[...document.querySelectorAll('.task-row')].find(row=>/历史对话|已保存成果/.test(row.textContent||''));
  remote.querySelector('.task-select').click();await until(()=>!document.querySelector('.task-panel'),'选取远端任务');
  check(tasks.value.some(task=>task.id===currentId.value&&task.threadId),'选取远端任务按现有绑定流程认领');
  await until(()=>[...document.querySelectorAll('.ach-stage')].some(el=>el.textContent==='阶段二·建模分析'),'标准阶段徽章');
