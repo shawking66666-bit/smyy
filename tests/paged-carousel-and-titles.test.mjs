@@ -269,7 +269,9 @@ test('ensurePublicCaseTitles caches missing IDs, resets on invalidate, and retri
   })
 
   // First call fetches p1 and p999; p1 resolves, p999 is remembered as missing
-  await store.ensurePublicCaseTitles(['p1', 'p999'])
+  const pending = store.ensurePublicCaseTitles(['p1', 'p999'])
+  assert.equal(await store.resolvePaymentTitle('p1'), 'Case One')
+  await pending
   assert.deepEqual(requestedBatches, [['p1', 'p999']])
   assert.equal(store.publicCaseTitle('p1'), 'Case One')
   assert.equal(store.publicCaseTitle('p999'), '')
@@ -421,4 +423,19 @@ test('pagedCarousel clears cached pages when total changes and retries after ini
     globalThis.window = prevWin
     globalThis.getComputedStyle = prevStyle
   }
+})
+
+test('BUG-012 台账类型选项和实际查询值一致，清空时不过滤', async () => {
+  const calls = []
+  const { memberAdminApi: api } = loadModule('../src/api/member.ts', {
+    '@/api/http': { http: { get: (url, params) => calls.push([url, params.type]) } },
+    '@/api/exportDoc': {},
+  })
+  for (const kind of ['邀请奖励', '平台扣费回滚']) {
+    assert.ok(api.ledgerTypes.includes(kind))
+    await api.ledger(0, 10, '', kind)
+  }
+  assert.ok(!api.ledgerTypes.includes('邀请赠送'))
+  await api.ledger()
+  assert.deepEqual(calls, ['邀请奖励', '平台扣费回滚', ''].map(type => ['/api/smyy/admin/member/ledger', type]))
 })

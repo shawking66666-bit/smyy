@@ -24,7 +24,7 @@ function routeEntry({ title = '保留的题目', view = 'work', mounted = 'task-
   )
   return { apply, events }
 }
-function routeWatcher() {
+function routeWatcher(syncing = false) {
   const start = source.indexOf('watch(\n  () => route.path,')
   const end = source.indexOf('\n)\n\nfunction openLogin', start)
   if (start < 0 || end < 0) throw new Error('找不到工作台路由监听片段')
@@ -38,12 +38,12 @@ function routeWatcher() {
     code + '\nreturn sink.callback',
   )(
     (_source, cb) => { sink.callback = cb }, sink,
-    false, true, false, true,
+    syncing, true, false, true,
     route,
     () => { state.hydrations += 1; return Promise.resolve() },
     path => state.applied.push(path),
     { setTimeout: (fn) => { fn(); return 0 } },
-    { startPagedCaseCatalog: () => {} },
+    { startPagedCaseCatalog: () => { state.catalog = true } },
   )
   return { fire: path => { route.path = path; callback(path) }, state }
 }
@@ -105,4 +105,13 @@ test('外壳局部生成幂等，保留恢复修复且成果页立即显示加�
     const current = fs.readFileSync(new URL('../src/legacy/prototype/' + file, import.meta.url), 'utf8').replace(/\r\n/g, '\n')
     assert.equal(transform(current), current)
   }
+})
+
+test('BUG-010 详情按钮同步返回首页也启动目录，不重复触发视图跳转', () => {
+  const { fire, state } = routeWatcher(true)
+  fire('/p/p1')
+  assert.equal(state.catalog, undefined)
+  fire('/')
+  assert.equal(state.catalog, true)
+  assert.deepEqual(state.applied, [])
 })

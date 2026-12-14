@@ -14,7 +14,7 @@ export function updateShellStartup(source) {
     ['function applyRoute(path: string): void {', 'function applyRoute(path: string, force = false): void {'],
     ["if (want === 'work' && !core.state.workTitle) {", "// 保留题名不代表新挂载的对话容器已经恢复。\n  if (want === 'work' && (force || !core.state.workTitle)) {"],
     ["if (core.state.view === want && (want !== 'detail' || core.state.detailId === String(route.params.id))) return", "if (!force && core.state.view === want && (want !== 'detail' || core.state.detailId === String(route.params.id))) return"],
-    ['if (syncing) return', 'if (syncing || !casesBooted) return'],
+    ['if (syncing) return\n    applyRoute(p)', 'if (syncing || !casesBooted) return\n    applyRoute(p)'],
     [
       'let syncing = false\n',
       'let syncing = false\n/**\n * 任务快照是否已从后端对账过。\n *\n * 快照存在平台会话扩展里（GET /api/agents/.../extensions，每条有 threadId 的任务一次）。\n * 首页/成果页用不到它，挂载时不再无脑发请求；首次进入工作台时才补一次。\n */\nlet workHydrated = false\n',
@@ -26,6 +26,10 @@ export function updateShellStartup(source) {
     [
       '    if (syncing || !casesBooted) return\n    if (p === \'/work\' && !workHydrated) {',
       '    if (syncing || !casesBooted) return\n    if (p === \'/\') core.startPagedCaseCatalog()\n    if (p === \'/work\' && !workHydrated) {',
+    ],
+    [
+      "    if (syncing || !casesBooted) return\n    if (p === '/') core.startPagedCaseCatalog()",
+      "    if (!casesBooted) return\n    if (p === '/') core.startPagedCaseCatalog()\n    if (syncing) return",
     ],
     ['onUnmounted(() => {', 'onUnmounted(() => {\n  shellMounted = false'],
   ]

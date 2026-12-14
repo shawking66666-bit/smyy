@@ -2,7 +2,8 @@ import { loadPlaywright, browserExecutable } from '../browser-paths.mjs'
 import assert from 'node:assert/strict'
 import fs from 'node:fs'
 import path from 'node:path'
-import { createServer } from 'vite'
+import { build, preview } from 'vite'
+import vue from '@vitejs/plugin-vue'
 import { updateMemberPayment } from '../port/member-payment.mjs'
 import { updateHomeInvite } from '../port/home-invite.mjs'
 const { chromium } = loadPlaywright()
@@ -39,11 +40,16 @@ const Host={setup(){
 const router=createRouter({history:createWebHashHistory(),routes:[{path:'/',name:'home',component:Host},{path:'/p/:id',name:'problem',component:Host},{path:'/login',name:'login',component:Host}]})
 createApp({render:()=>h(RouterView)}).use(createPinia()).use(router).mount('#app')
 </script></body></html>`)
-const server = await createServer({ root, server: { host: '127.0.0.1', port: 18814, strictPort: true, open: false } })
-let browser, deductions = 0
+// 使用隔离构建，避免开发代理或 HMR 干扰付费回归。
+const fixture = { root, configFile: false, publicDir: false, logLevel: 'error',
+  resolve: { alias: { '@': path.join(root, 'src') } },
+  build: { outDir: path.join(out, 'bundle'), emptyOutDir: false, minify: false,
+    rollupOptions: { input: path.join(out, 'index.html') } } }
+await build({ ...fixture, plugins: [vue()] })
+const server = await preview({ ...fixture, preview: { host: '127.0.0.1', port: 18816, strictPort: true, open: false } })
+let browser, deductions = 0, titleRequests = 0
 const overview = { balance: 2000, earned: 2000, spent: 0, frozen: 0, inviteCode: '', pricePaper: 50, priceNew: 800, ownedPapers: ['p3'], chargedWorks: [], pointsGating: true }
 try {
-  await server.listen()
   browser = await chromium.launch({ executablePath: browserExecutable(), headless: true })
   const page = await browser.newPage({ viewport: { width: 1440, height: 1000 } })
   const errors = []
@@ -52,14 +58,28 @@ try {
     const url = new URL(route.request().url())
     if (!url.pathname.startsWith('/api/')) return route.continue()
     let body = overview
+    if (url.pathname === '/api/smyy/cases/titles') {
+      titleRequests++
+      body = titleRequests === 1 ? {} : {p999: '登录回跳测试赛题'}
+    }
     if (url.pathname.endsWith('/unlock')) { deductions++; overview.balance -= 50; body = { unlocked: true, balance: overview.balance, price: 50, alreadyOwned: false } }
     if (url.pathname.endsWith('/work/charge')) { deductions++; overview.balance -= 800; body = { charged: true, balance: overview.balance, price: 800, alreadyCharged: false } }
     await route.fulfill({ contentType: 'application/json', body: JSON.stringify(body) })
   })
-  await page.goto('http://127.0.0.1:18814/.artifacts/verify/member-payment/index.html')
+  await page.goto('http://127.0.0.1:18816/.artifacts/verify/member-payment/index.html')
   await page.waitForFunction(() => window.ready)
   const panel = page.locator('.member-payment-confirm:not(.member-payment-leave-active)')
   const gridCard = id => page.locator('#grid [data-pay-case="' + id + '"]')
+  await page.evaluate(() => window.openDetail('p999'))
+  assert.equal(await panel.count(), 0)
+  assert.match(await page.locator('#notice').textContent(), /请重试/)
+  await page.evaluate(() => { void window.openDetail('p999') })
+  await panel.waitFor({ state: 'visible' })
+  assert.ok((await panel.textContent()).includes('登录回跳测试赛题'))
+  await panel.getByRole('button', { name: '取消', exact: true }).click()
+  await panel.waitFor({ state: 'detached' })
+  assert.equal(titleRequests, 2)
+  assert.equal(deductions, 0)
   await gridCard('p1').click()
   await panel.waitFor({ state: 'visible' })
   assert.equal(await panel.evaluate(el => el.tagName), 'SECTION')
@@ -118,5 +138,5 @@ try {
   console.log('Screenshots:', out)
 } finally {
   await browser?.close()
-  await server.close()
+  await new Promise(resolve => server.httpServer.close(resolve))
 }

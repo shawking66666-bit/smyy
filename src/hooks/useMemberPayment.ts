@@ -2,7 +2,7 @@ import { useRoute, useRouter } from 'vue-router'
 import { useMemberStore } from '@/stores/member'
 import { useUserStore } from '@/stores/user'
 import { PROBLEMS } from '@/legacy/prototype/data/problems'
-import { caseDetail } from '@/stores/outsourcedCases'
+import { caseDetail, publicCaseTitle, resolvePaymentTitle } from '@/stores/outsourcedCases'
 import type { MemberPaymentRequest } from '@/utils/memberPayment'
 
 export function useMemberPayment(confirm: (request: MemberPaymentRequest) => Promise<boolean>, notify: (message: string) => void) {
@@ -10,6 +10,17 @@ export function useMemberPayment(confirm: (request: MemberPaymentRequest) => Pro
   const user = useUserStore()
   const route = useRoute()
   const router = useRouter()
+
+  async function paperTitle(id: string, supplied?: string): Promise<string> {
+    const path = route.fullPath
+    const cached = [supplied, PROBLEMS.find(item => item.id === id)?.title, caseDetail(id)?.title, publicCaseTitle(id)]
+      .find(value => value?.trim() && value.trim() !== id)
+    const title = cached?.trim() || (await resolvePaymentTitle(id).catch(() => '')).trim()
+    if (path !== route.fullPath || !user.isLogged) return ''
+    if (title && title !== id) return title
+    notify('赛题名称暂时无法读取 请重试')
+    return ''
+  }
 
   return {
     async guardDetail(protoId: string): Promise<boolean> {
@@ -25,10 +36,16 @@ export function useMemberPayment(confirm: (request: MemberPaymentRequest) => Pro
       }
       const needsConfirmation = member.pointsGating && member.pricePaper > 0 && !member.ownedPapers.has(protoId)
       if (needsConfirmation) {
+        const path = route.fullPath
+        const title = await paperTitle(protoId)
+        if (!title) {
+          if (route.fullPath === path && route.path.startsWith('/p/')) void router.replace('/')
+          return false
+        }
         const focused = document.activeElement?.closest<HTMLElement>('[data-pay-case]')
         const accepted = await confirm({
           kind: 'paper',
-          title: PROBLEMS.find(item => item.id === protoId)?.title || caseDetail(protoId)?.title || protoId,
+          title,
           anchor: route.name === 'home' && focused?.dataset.payCase === protoId ? focused : null,
         })
         if (!accepted) {
@@ -56,7 +73,10 @@ export function useMemberPayment(confirm: (request: MemberPaymentRequest) => Pro
       const workKey = caseId || `title:${title}`
       const owned = protoId ? member.ownedPapers.has(protoId) : member.chargedWorks.has(workKey)
       const price = protoId ? member.pricePaper : member.priceNew
-      if (member.pointsGating && price > 0 && !owned && !await confirm({ kind: protoId ? 'paper' : 'work', title: title || '当前题目' })) return false
+      if (member.pointsGating && price > 0 && !owned) {
+        const name = protoId ? await paperTitle(protoId, title) : title || '当前题目'
+        if (!name || !await confirm({ kind: protoId ? 'paper' : 'work', title: name })) return false
+      }
       member.lastShortfall = null
       const ok = protoId ? await member.ensurePaperUnlocked(protoId) : await member.ensureWorkCharged(workKey)
       if (!ok) showFailure(protoId ? '这道真题' : '开始一道新题')
@@ -74,9 +94,11 @@ export function useMemberPayment(confirm: (request: MemberPaymentRequest) => Pro
       }
       const needsConfirmation = member.pointsGating && member.priceCasePack > 0 && !member.ownedCasePacks.has(protoId)
       if (needsConfirmation) {
+        const name = await paperTitle(protoId, title)
+        if (!name) return false
         const accepted = await confirm({
           kind: 'casePack',
-          title: title || PROBLEMS.find(item => item.id === protoId)?.title || caseDetail(protoId)?.title || protoId,
+          title: name,
         })
         if (!accepted) return false
       }

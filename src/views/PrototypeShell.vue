@@ -922,8 +922,9 @@ watch(
 watch(
   () => route.path,
   (p) => {
-    if (syncing || !casesBooted) return
+    if (!casesBooted) return
     if (p === '/') core.startPagedCaseCatalog()
+    if (syncing) return
     if (p === '/work' && !workHydrated) {
       // 从首页/成果页进工作台时才对账：首页不再为用不到的数据打接口。
       workHydrated = true

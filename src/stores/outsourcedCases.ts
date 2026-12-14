@@ -16,7 +16,7 @@ import { invalidateCaseMaterialParseCache, invalidateCaseMaterialArchiveCache } 
 const cases = ref<OutsourcedCaseCard[]>([])
 const publicCards = ref<Record<string, OutsourcedCaseCard>>({})
 const publicTitles = ref<Record<string, string>>({})
-const pendingPublicTitles = new Set<string>()
+const pendingPublicTitles = new Map<string, Promise<Record<string, string>>>()
 const missingPublicTitles = new Set<string>()
 const loading = ref(false)
 const loaded = ref(false)
@@ -68,9 +68,10 @@ export async function ensurePublicCaseTitles(ids: string[]): Promise<void> {
       && !missingPublicTitles.has(id))
   for (let start = 0; start < missing.length; start += 50) {
     const batch = missing.slice(start, start + 50)
-    batch.forEach(id => pendingPublicTitles.add(id))
+    const request = outsourcedCaseApi.publicTitles(batch)
+    batch.forEach(id => pendingPublicTitles.set(id, request))
     try {
-      const found = await outsourcedCaseApi.publicTitles(batch)
+      const found = await request
       publicTitles.value = { ...publicTitles.value, ...found }
       for (const id of batch) {
         if (found[id]) {
@@ -87,6 +88,15 @@ export async function ensurePublicCaseTitles(ids: string[]): Promise<void> {
       batch.forEach(id => pendingPublicTitles.delete(id))
     }
   }
+}
+
+/** 付费确认必须等到题名可用，不能因其他入口正在请求或曾经查空就直接放弃。 */
+export async function resolvePaymentTitle(id: string): Promise<string> {
+  const pending = pendingPublicTitles.get(id)
+  if (pending) return (await pending)[id] || ''
+  missingPublicTitles.delete(id)
+  await ensurePublicCaseTitles([id])
+  return publicCaseTitle(id)
 }
 
 export function publicCaseTitle(id: string): string {
