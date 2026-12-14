@@ -25,7 +25,7 @@ export function wireCaseVideo(panel: HTMLElement, file: CaseVideoFile): void {
     video.controls = true
     // No src exists before this user gesture, even on browsers that ignore preload.
     if (!video.getAttribute('src')) {
-      video.src = '/case-files/' + file.path.split('/').map(encodeURIComponent).join('/')
+      video.src = file.url || '/case-files/' + file.path.split('/').map(encodeURIComponent).join('/')
     }
     void video.play().catch(() => {
       error.hidden = false

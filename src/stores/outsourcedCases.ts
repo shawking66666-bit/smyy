@@ -142,7 +142,7 @@ function videoFileFromMeta(meta: CaseDetailMeta): OutsourcedCase['videoFile'] {
     ? raw.slice('/case-files/'.length)
     : raw.replace(/^\/+/, '')
   const name = meta.videoName || path.split('/').filter(Boolean).pop() || '讲解视频.mp4'
-  return { name, path, size: 0 }
+  return { name, path, size: 0, url: raw }
 }
 
 function mergedCaseDetail(id: string): OutsourcedCase | null {

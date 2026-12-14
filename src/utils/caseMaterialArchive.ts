@@ -167,7 +167,7 @@ function collectCaseMaterialTasks(managed: OutsourcedCase, sections: CaseMateria
   if (managed.videoFile?.path) {
     const videoName = managed.videoFile.name || basenameOf(managed.videoFile.path) || '讲解视频.mp4'
     pushEntry('01_视频', videoName, {
-      url: caseFileUrl(managed.videoFile.path),
+      url: managed.videoFile.url || caseFileUrl(managed.videoFile.path),
       store: true,
     })
   }
