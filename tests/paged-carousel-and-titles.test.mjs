@@ -400,12 +400,13 @@ test('pagedCarousel clears cached pages when total changes and retries after ini
     })
 
     const retryCards = []
+    const retryStates = []
     c2 = createRetryCarousel({
       toProblem: (c) => ({ id: c.protoId, title: c.title }),
       cardHTML: (p) => `<div class="pcard">${p.title}</div>`,
       loadCovers: () => {},
       isHome: () => true,
-      onState: () => {},
+      onState: (...args) => retryStates.push(args),
       onCards: (items) => retryCards.push(...items),
     })
 
@@ -416,6 +417,37 @@ test('pagedCarousel clears cached pages when total changes and retries after ini
     assert.equal(heroBox.style.display, '')
     assert.equal(retryCards.length, 2)
     assert.equal(elements.get('car-track').children.length, 2)
+
+    // BUG-016: on narrow viewports, two featured cases must never be tiled
+    // into repeated copies merely to fill the carousel buffers.
+    elements.get('car-view').clientWidth = 400
+    c2.render()
+    assert.equal(elements.get('car-track').children.length, 2, 'only the two actual featured cards should be rendered')
+    assert.equal(elements.get('car-track').style.transform, 'translateX(0px)')
+    await c2.go(1)
+    assert.equal(elements.get('car-track').children.length, 2)
+    assert.equal(elements.get('car-track').style.transform, 'translateX(-312px)')
+    const returnToFirst = c2.go(2)
+    await new Promise(resolve => setImmediate(resolve))
+    assert.equal(
+      elements.get('car-track').style.transform,
+      'translateX(0px)',
+      'non-looping navigation should animate directly to the first card without crossing empty space',
+    )
+    elements.get('car-track').dispatch('transitionend')
+    await returnToFirst
+    assert.equal(elements.get('car-track').style.transform, 'translateX(0px)')
+
+    // Widening the viewport reduces maxIndex. State observers must receive the clamped index.
+    await c2.go(1)
+    elements.get('car-view').clientWidth = 1600
+    c2.measure()
+    assert.equal(retryStates.at(-1)[0], 0, 'onState should receive the clamped index after a wider measurement')
+    assert.equal(retryStates.at(-1)[1], 0, 'the clamped state should use the new maximum index')
+    c2.render()
+    assert.equal(elements.get('car-track').children.length, 2)
+    assert.equal(elements.get('car-track').style.transform, 'translateX(0px)')
+    assert.equal(elements.get('car-next').disabled, true)
   } finally {
     c1?.destroy()
     c2?.destroy()

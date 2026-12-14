@@ -18,6 +18,14 @@ export function createPagedCarousel({ toProblem, cardHTML, loadCovers, isHome, o
   const nodes = new Map()
 
   const wrap = value => total ? (value % total + total) % total : 0
+  // The viewport includes partial cards on both sides. A short catalogue must
+  // use its actual cards, otherwise loop buffers repeat a case in plain sight.
+  const loops = () => total > per + 2
+  const maxIndex = () => loops() ? total - 1 : Math.max(0, total - per)
+  const navigationIndex = value => {
+    const count = maxIndex() + 1
+    return (value % count + count) % count
+  }
   const pageOf = value => Math.floor(wrap(value) / BATCH_SIZE) + 1
   const cardAt = value => pages.get(pageOf(value))?.[wrap(value) % BATCH_SIZE] || null
   const view = () => document.getElementById('car-view')
@@ -54,7 +62,8 @@ export function createPagedCarousel({ toProblem, cardHTML, loadCovers, isHome, o
     const gap = tr ? parseFloat(getComputedStyle(tr).columnGap) || 16 : 16
     if (first) step = first.offsetWidth + gap
     per = Math.max(1, Math.floor((viewport.clientWidth + gap - PEEK) / step))
-    onState(index, total > per ? total - 1 : 0, per, step)
+    index = Math.min(index, maxIndex())
+    onState(index, maxIndex(), per, step)
   }
 
   async function ensureAround(position) {
@@ -87,7 +96,7 @@ export function createPagedCarousel({ toProblem, cardHTML, loadCovers, isHome, o
     if (total > 12) {
       dots.innerHTML = '<span class="car-position">' + (index + 1) + ' / ' + total + '</span>'
     } else {
-      dots.innerHTML = Array.from({ length: total > per ? total : 0 }, (_, i) =>
+      dots.innerHTML = Array.from({ length: total > per ? maxIndex() + 1 : 0 }, (_, i) =>
         '<i class="' + (i === index ? 'on' : '') + '" onclick="carGo(' + i + ')"></i>').join('')
     }
     for (const id of ['car-prev', 'car-next']) {
@@ -109,7 +118,7 @@ export function createPagedCarousel({ toProblem, cardHTML, loadCovers, isHome, o
       if (first) tr.replaceChildren(first)
     }
     measure()
-    const positions = total <= per
+    const positions = !loops()
       ? Array.from({ length: total }, (_, i) => i)
       : Array.from({ length: per + 5 }, (_, i) => index + i - 2)
     const used = new Set()
@@ -126,15 +135,16 @@ export function createPagedCarousel({ toProblem, cardHTML, loadCovers, isHome, o
       }
     }
     tr.replaceChildren(...children)
-    const base = total <= per ? 0 : -2 * step + PEEK
+    const focus = loops() ? 2 : index
+    const base = loops() ? -2 * step + PEEK : -index * step
     tr.style.transition = 'none'
     tr.style.transform = 'translateX(' + base + 'px)'
     for (let i = 0; i < tr.children.length; i++) {
-      const depth = Math.max(0, Math.min(1, Math.abs(i - (total <= per ? 0 : 2))))
+      const depth = Math.max(0, Math.min(1, Math.abs(i - focus)))
       tr.children[i].style.setProperty('--carousel-depth', depth)
-      tr.children[i].style.setProperty('--carousel-shift', Math.max(-1, Math.min(1, i - 2)))
+      tr.children[i].style.setProperty('--carousel-shift', Math.max(-1, Math.min(1, i - focus)))
     }
-    loadCovers(tr, total <= per ? 0 : 2, per)
+    loadCovers(tr, focus, per)
     tr.offsetHeight
     tr.style.removeProperty('transition')
     renderDots()
@@ -149,7 +159,7 @@ export function createPagedCarousel({ toProblem, cardHTML, loadCovers, isHome, o
   async function go(target) {
     if (disposed || !ready || moving || total <= per) return
     stop()
-    const next = wrap(target)
+    const next = navigationIndex(target)
     if (next === index) { start(); return }
     moving = true
     try {
@@ -160,13 +170,15 @@ export function createPagedCarousel({ toProblem, cardHTML, loadCovers, isHome, o
       }
       const tr = track()
       if (!tr) return
-      const direction = next === wrap(index + 1) ? 1 : next === wrap(index - 1) ? -1 : 0
+      const direction = loops()
+        ? next === wrap(index + 1) ? 1 : next === wrap(index - 1) ? -1 : 0
+        : next - index
       if (direction) {
-        const base = -2 * step + PEEK
+        const destination = loops() ? -2 * step + PEEK - direction * step : -next * step
         await new Promise(resolve => {
           const done = () => { tr.removeEventListener('transitionend', done); resolve() }
           tr.addEventListener('transitionend', done, { once: true })
-          tr.style.transform = 'translateX(' + (base - direction * step) + 'px)'
+          tr.style.transform = 'translateX(' + destination + 'px)'
           setTimeout(done, 650)
         })
       }
