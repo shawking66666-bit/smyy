@@ -14,6 +14,7 @@
  */
 
 import {
+  ApiError,
   http,
   saveTokens,
   saveOAuthToken,
@@ -132,6 +133,19 @@ function preferAgentUserId(agentUserId: string): void {
   }
 }
 
+function isConflictError(cause: unknown): boolean {
+  return cause instanceof ApiError && cause.status === 409
+}
+
+async function postWithConflictRetry<T>(run: () => Promise<T>): Promise<T> {
+  try {
+    return await run()
+  } catch (cause) {
+    if (!isConflictError(cause)) throw cause
+    return run()
+  }
+}
+
 export const authApi = {
   /**
    * 账号密码登录，成功即落盘 token。
@@ -140,30 +154,32 @@ export const authApi = {
    */
   async login(username: string, password: string): Promise<TokenResponse> {
     /**
-     * 智能体侧登录与业务登录**并行**发起（曾为串行）：/agent-auth 在环境里
-     * 不可达时要等满超时才走兜底，串行会把这段等待叠加到登录总耗时上
-     * （实测 10s+）。先清旧 agent 身份再点火，避免把上一账号的
-     * agent_user_id 带进新会话。
+     * 先完成业务登录，再发智能体侧登录（曾为并行）：当两套认证指向同一个
+     * AgentHub 实例或同一个 users 库时，并行首登会同一毫秒触发 syncOauthUser
+     * 并发插库，撞上 users_username_key 唯一约束并返 409「数据冲突」；
+     * 串行后既可避免同一用户自己撞自己，也能防止密码输错时把错误次数翻倍。
+     * 先清旧 agent 身份，避免把上一账号的 agent_user_id 带进新会话。
      */
     clearAgentTokens()
-    const agentTask = DUAL_TOKEN ? agentLogin(username, password) : null
     try {
-      const tokens = await http.post<TokenResponse>(
-        '/api/auth/login',
-        { username, password },
-        { skipAuth: true, timeoutMs: 10000 },
+      const tokens = await postWithConflictRetry(() =>
+        http.post<TokenResponse>(
+          '/api/auth/login',
+          { username, password },
+          { skipAuth: true, timeoutMs: 10000 },
+        ),
       )
       persist(tokens)
 
       // 逃生舱：显式关掉双通道时，业务 token 就是全部
-      if (!DUAL_TOKEN || !agentTask) {
+      if (!DUAL_TOKEN) {
         notifyAuthIdentityChanged()
         return tokens
       }
 
       let agentUserId = ''
       try {
-        agentUserId = (await agentTask).userId
+        agentUserId = (await postWithConflictRetry(() => agentLogin(username, password))).userId
         preferAgentUserId(agentUserId)
       } catch (e) {
         /**
@@ -177,8 +193,6 @@ export const authApi = {
       notifyAuthIdentityChanged()
       return { ...tokens, userId: agentUserId || tokens.userId }
     } catch (cause) {
-      // 业务登录失败：并行发出的智能体登录结果必须一并作废，不留半套会话
-      agentTask?.catch(() => {})
       clearAgentTokens()
       throw cause
     }
