@@ -32,6 +32,7 @@ node scripts/port/split-prototype.mjs .artifacts/port/custom-split
 |---|---|---|
 | `--case-result-fallback-only` | case-result-fallback.mjs | legacy/prototype/detail/result.ts |
 | `--conversation-recovery-only` | conversation-recovery.mjs | legacy/prototype/workbench/session.ts、chat.ts |
+| `--task-lifecycle-only` | task-lifecycle.mjs | legacy/prototype/workbench/analysis.ts、session.ts、legacy/prototype/core.ts、views/PrototypeShell.vue |
 | `--site-motion-only` | site-motion.mjs、detail-navigation.mjs | legacy/prototype/core.ts、home.ts、detail/index.ts |
 | `--case-video-only` | case-video.mjs | views/PrototypeShell.vue、legacy/prototype/core.ts、detail/video.ts、detail/index.ts |
 | `--case-original-only` | case-original.mjs | views/PrototypeShell.vue |

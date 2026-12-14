@@ -11,6 +11,7 @@ import { taskScope } from '@/stores/taskScope'
 import { adoptRemoteSession, beginTask, loadTasks, patchTask, selectTask, setTaskThread, tasks as workTasks } from '@/stores/tasks'
 import { useUserStore } from '@/stores/user'
 import { preserveStickyNavScroll } from '@/utils/tabScroll'
+import { TASK_TITLE_MAX_LENGTH } from '@/utils/achievementTitle'
 
 const library = createAchievementLibrary()
 const SavedAchievementPreview = defineAsyncComponent(() => import('@/components/SavedAchievementPreview.vue'))
@@ -68,7 +69,7 @@ function fullTitleOf(session: AchievementSession | null | undefined): string {
 
 /* ── 卡片摘要（对齐泰迪快课「我的教材」） ── */
 
-/** 阶段徽章：进度台账 phase 映射成「阶段N·名称」，拉不到时回退 progressLine */
+/** 阶段徽章：进度台账 phase 映射成「阶段N·名称」，台账原文不参与展示 */
 const STAGE_LABELS: Record<string, string> = {
   S0: '阶段一·审题',
   S1A: '阶段二·建模分析',
@@ -81,7 +82,10 @@ function stageLabel(session: AchievementSession): string {
   if (!session.sourceAvailable && session.savedFiles.length) return '成果已归档'
   if (session.done) return '已完成'
   const phase = (session.phase || '').trim().toUpperCase()
-  return STAGE_LABELS[phase] || session.progressLine || '进行中'
+  if (session.localOnly) return '草稿'
+  const stage = STAGE_LABELS[phase]
+  if (session.statusLabel === '运行中' && stage) return stage
+  return session.statusLabel || stage || '状态待确认'
 }
 
 function timeOf(session: AchievementSession): string {
@@ -111,6 +115,11 @@ async function openEditor(session: AchievementSession) {
   openingId.value = session.sessionId
   actionError.value = ''
   try {
+  if (session.localOnly && session.localTaskId) {
+    selectTask(session.localTaskId)
+    await router.push('/work')
+    return
+  }
   const list = await listSessions(taskScope.value.agentId, true)
   if (!list.some(item => item.sessionId === session.sessionId)) {
     actionError.value = '原对话已清理，已保存成果仍可查看和下载。可以点击「带入新对话」继续创作'
@@ -168,7 +177,7 @@ async function newConversation(session: AchievementSession) {
 function askRename(session: AchievementSession) {
   deleteTarget.value = null
   renameTarget.value = session
-  renameValue.value = session.title || ''
+  renameValue.value = fullTitleOf(session)
   void nextTick(() => { renameInput.value?.focus(); renameInput.value?.select() })
 }
 function closeRename() {
@@ -259,7 +268,9 @@ onBeforeUnmount(() => { stopScope(); library.dispose() })
               <i :style="{ width: `${session.percent}%` }"></i>
             </div>
             <p class="ach-time">更新于 {{ timeOf(session) }}</p>
-            <p v-if="session.sourceAvailable === false && !trash" class="achievement-note">原对话已清理 成果仍可查看和下载</p>
+            <p v-if="session.error" class="achievement-error" role="alert">{{ session.error }}</p>
+            <p v-if="session.localOnly" class="achievement-note">尚未开始对话</p>
+            <p v-else-if="session.sourceAvailable === false && !trash" class="achievement-note">原对话已清理{{ session.savedFiles.length ? ' 已保存成果仍可查看和下载' : '' }}</p>
             <div class="ach-files">
               <button v-for="file in session.savedFiles" :key="file.id" class="ach-btn" type="button" :aria-expanded="preview?.id === file.id" @click="preview = preview?.id === file.id ? null : file"><Document aria-hidden="true" />{{ savedCategoryLabels[file.category] }}</button>
             </div>
@@ -267,11 +278,11 @@ onBeforeUnmount(() => { stopScope(); library.dispose() })
         </div>
         <div class="ach-actions">
           <template v-if="!trash">
-            <button v-if="session.sourceAvailable" class="ach-btn" type="button" :disabled="!!savingId" @click="library.save(session)">{{ savingId === session.sessionId ? '保存中' : session.savedFiles.length ? '更新成果' : '保存成果' }}</button>
-            <button class="ach-btn" type="button" :aria-label="`重命名 ${session.title || '未命名赛题'}`" @click="askRename(session)">重命名</button>
+            <button v-if="session.sourceAvailable && !session.localOnly" class="ach-btn" type="button" :disabled="!!savingId" @click="library.save(session)">{{ savingId === session.sessionId ? '保存中' : session.savedFiles.length ? '更新成果' : '保存成果' }}</button>
+            <button v-if="!session.localOnly" class="ach-btn" type="button" :aria-label="`重命名 ${session.title || '未命名赛题'}`" @click="askRename(session)">重命名</button>
             <button v-if="session.savedFiles.length" class="ach-btn" type="button" :disabled="!!deletingId" @click="askDelete(session)">移入回收站</button>
-            <button v-if="session.sourceAvailable !== false" class="ach-btn primary" type="button" :disabled="!!openingId" @click="openEditor(session)"><ChatLineRound aria-hidden="true" />返回原对话 <ArrowRight aria-hidden="true" /></button>
-            <button v-else class="ach-btn primary" type="button" :disabled="!!openingId" @click="newConversation(session)">{{ openingId === session.sessionId ? '正在带入成果' : '带入新对话' }} <ArrowRight aria-hidden="true" /></button>
+            <button v-if="session.localOnly || session.sourceAvailable !== false" class="ach-btn primary" type="button" :disabled="!!openingId" @click="openEditor(session)"><ChatLineRound aria-hidden="true" />{{ session.localOnly ? '继续任务' : '返回原对话' }} <ArrowRight aria-hidden="true" /></button>
+            <button v-else-if="session.savedFiles.length" class="ach-btn primary" type="button" :disabled="!!openingId" @click="newConversation(session)">{{ openingId === session.sessionId ? '正在带入成果' : '带入新对话' }} <ArrowRight aria-hidden="true" /></button>
           </template>
           <button v-else class="ach-btn primary" type="button" :disabled="!!deletingId" @click="library.remove(session.sessionId)">恢复成果</button>
         </div>
@@ -300,12 +311,12 @@ onBeforeUnmount(() => { stopScope(); library.dispose() })
           <div class="ach-modal" role="dialog" aria-modal="true" aria-labelledby="ach-rename-title">
             <button class="ach-modal-close" type="button" aria-label="关闭" @click="closeRename">×</button>
             <h3 id="ach-rename-title" class="ach-modal-title">重命名成果</h3>
-            <p class="ach-modal-text">将《<span class="ach-modal-name" :title="fullTitleOf(renameTarget)">{{ renameTarget.title || '未命名赛题' }}</span>》重命名为：</p>
+            <p class="ach-modal-text">将《<span class="ach-modal-name" :title="fullTitleOf(renameTarget)">{{ fullTitleOf(renameTarget) }}</span>》重命名为：</p>
             <input
               ref="renameInput"
               v-model="renameValue"
               class="ach-modal-input"
-              maxlength="80"
+              :maxlength="TASK_TITLE_MAX_LENGTH"
               placeholder="输入成果名称"
               aria-label="成果名称"
               @keyup.enter="confirmRename"
@@ -393,7 +404,7 @@ onBeforeUnmount(() => { stopScope(); library.dispose() })
 }
 .ach-modal-name { cursor: help; border-bottom: 1px dashed rgba(18, 165, 148, .35); }
 .ach-meta { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; margin-bottom: 10px; }
-.ach-stage { padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #E7F5F2; color: #0E8C7F; }
+.ach-stage { max-width: 100%; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; padding: 3px 10px; border-radius: 999px; font-size: 12px; font-weight: 600; background: #E7F5F2; color: #0E8C7F; }
 .ach-stage.done { background: #E9F7EF; color: #1E7A4F; }
 .ach-user { font-size: 12.5px; color: var(--ink-3, #8A9AAD); max-width: 160px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .ach-percent { font-size: 12.5px; font-weight: 700; color: #12A594; font-variant-numeric: tabular-nums; }

@@ -483,3 +483,18 @@ test('题名同步失败保留本地提取结果；缺题名时不请求、不�
   assert.equal(requests, 0)
   assert.equal(M.getTask(task.id).displayTitle, '从文件提取的完整题名')
 })
+
+test('第二轮 BUG-021 编辑后的标题优先于示例文件，保留原始请求', async () => {
+  const input = '请开始解答 2026 国赛 C 题 · 修改后的城市交通调度研究，题目与数据见附件。'
+  const { task, ref, handle } = titleTask(input)
+  M.resetHeld()
+  try {
+    globalThis.fetch = async url => String(url).includes('/agui/run/')
+      ? new Response('data: {"type":"RUN_FINISHED"}\n\n', {headers:{'Content-Type':'text/event-stream'}})
+      : Response.json({fileName:'C题.txt',ref:'@uploads/C.txt',size:30})
+    M.holdFiles('home', [new File(['C题 旧的电网调控标题'], 'C题.txt')], 'problem')
+    await M.prepareAttachments(ref.caseId,task.threadId,task.displayTitle,true,handle)
+    assert.equal(M.workTaskTitle(M.getTask(task.id)), '修改后的城市交通调度研究')
+    assert.equal(M.buildRequest(ref).problem.text,input)
+  } finally { M.resetHeld() }
+})

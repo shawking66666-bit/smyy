@@ -8,31 +8,33 @@
     </button>
     <Transition name="task-panel" @after-leave="resetActions">
       <section v-if="open" id="work-task-panel" class="task-panel" aria-label="历史任务">
-        <header><strong>历史任务 <span>{{ tasks.length }}</span></strong>
+        <header><strong>历史任务 <span>{{ entries.length }}</span></strong>
           <button type="button" class="icon-button" aria-label="关闭任务列表" @click="close(true)"><Close /></button>
         </header>
         <div class="task-list">
-          <p v-if="!tasks.length" class="empty">还没有任务 回首页开始一道题</p>
+          <p v-if="!entries.length" class="empty">还没有任务 回首页开始一道题</p>
+          <p v-if="directoryLoading" class="empty" role="status">正在同步任务</p>
+          <p v-if="directoryError || selectionError" class="empty" role="alert">{{ directoryError || selectionError }}</p>
           <TransitionGroup name="task-row">
-            <div v-for="task in tasks" :key="task.id" class="task-row" :class="{ selected: task.id === currentId }">
+            <div v-for="entry in entries" :key="entry.sessionId" class="task-row" :class="{ selected: entry.taskId === currentId }">
               <div class="task-summary">
-                <button type="button" class="task-select" :aria-current="task.id === currentId ? 'true' : undefined" @click="select(task.id)">
-                  <i class="status-dot" :class="{ live: taskLive(task), paused: task.paused }" aria-hidden="true"></i>
-                  <span class="task-copy"><strong :title="fullTitleOf(task)">{{ titleOf(task) }}</strong><small>{{ taskMeta(task) }}</small></span>
-                  <Check v-if="task.id === currentId" class="check" aria-label="当前任务" />
+                <button type="button" class="task-select" :disabled="busyTask === entry.taskId || selectingId === entry.taskId || (!entry.localOnly && entry.sourceAvailable === false)" :aria-current="entry.taskId === currentId ? 'true' : undefined" @click="select(entry)">
+                  <i class="status-dot" :class="{ live: (entry.localTask && taskLive(entry.localTask)), paused: entry.localTask?.paused }" aria-hidden="true"></i>
+                  <span class="task-copy"><strong :title="entry.fullTitle">{{ entry.fullTitle }}</strong><small>{{ entry.localTask ? taskMeta(entry.localTask) : entry.sourceAvailable === false ? '原对话已清理' : entry.sourceAvailable === null ? '对话状态待核实' : '历史任务' }}</small></span>
+                  <Check v-if="entry.taskId === currentId" class="check" aria-label="当前任务" />
                 </button>
-                <button type="button" class="icon-button" :aria-label="titleOf(task) + ' 更多操作'" :aria-expanded="actionsId === task.id"
-                  @click="toggleActions(task.id)"><MoreFilled /></button>
+                <button v-if="entry.localTask" type="button" class="icon-button" :aria-label="entry.fullTitle + ' 更多操作'" :aria-expanded="actionsId === entry.taskId"
+                  @click="toggleActions(entry.taskId)"><MoreFilled /></button>
               </div>
               <Transition name="task-actions">
-                <div v-if="actionsId === task.id" class="task-actions">
-                  <template v-if="dropAsk !== task.id">
-                    <button type="button" class="danger" :disabled="!!busyTask" @click="emit('delete', task.id)"><Delete />删除任务</button>
+                <div v-if="actionsId === entry.taskId" class="task-actions">
+                  <template v-if="dropAsk !== entry.taskId">
+                    <button type="button" class="danger" :disabled="!!busyTask" :aria-busy="busyTask === entry.taskId" @click="emit('delete', entry.taskId)"><Delete />{{ busyTask === entry.taskId ? '正在删除' : deleteFailures?.[entry.taskId] ? '重试删除' : '删除任务' }}</button>
                   </template>
                   <template v-else>
-                    <p class="delete-warning">删除后将清理这条任务的关联会话和产物 无法恢复</p>
+                    <p class="delete-warning">删除将停止后台任务并清理关联会话和产物 无法恢复</p>
                     <button type="button" :disabled="!!busyTask" @click="emit('cancel-delete')">取消</button>
-                    <button type="button" class="danger" :disabled="!!busyTask" @click="emit('delete', task.id)">确认删除</button>
+                    <button type="button" class="danger" :disabled="!!busyTask" :aria-busy="busyTask === entry.taskId" @click="emit('delete', entry.taskId)">{{ busyTask === entry.taskId ? '正在删除' : deleteFailures?.[entry.taskId] ? '重试删除' : '确认删除' }}</button>
                   </template>
                 </div>
               </Transition>
@@ -48,8 +50,9 @@
 import { computed, onMounted, onBeforeUnmount, ref, watch } from 'vue'
 import { useRoute } from 'vue-router'
 import { ArrowDown, Check, Close, Delete, MoreFilled } from '@element-plus/icons-vue'
-import type { WorkTask } from '@/stores/tasks'
-import { resolveFullAchievementTitle } from '@/stores/achievementLibrary'
+import { adoptRemoteSession, type WorkTask } from '@/stores/tasks'
+import { taskDirectory as entries, refreshTaskDirectory, directoryLoading, directoryError, type DirectoryTask } from '@/stores/taskDirectory'
+import { resolveFullAchievementTitle } from '@/utils/achievementTitle'
 import { workTaskTitle as titleOf } from '@/utils/workTaskTitle'
 
 const props = defineProps<{
@@ -57,6 +60,7 @@ const props = defineProps<{
   currentId: string
   busyTask: string
   dropAsk: string
+  deleteFailures?: Record<string, string>
   taskMeta: (task: WorkTask) => string
   taskLive: (task: WorkTask) => boolean
 }>()
@@ -70,6 +74,8 @@ const root = ref<HTMLElement | null>(null)
 const trigger = ref<HTMLButtonElement | null>(null)
 const open = ref(false)
 const actionsId = ref('')
+const selectingId = ref('')
+const selectionError = ref('')
 const currentTaskItem = computed(() => props.tasks.find(task => task.id === props.currentId) ?? null)
 const currentTitle = computed(() => (currentTaskItem.value ? titleOf(currentTaskItem.value) : '历史任务'))
 const currentFullTitle = computed(() => (currentTaskItem.value ? fullTitleOf(currentTaskItem.value) : '历史任务'))
@@ -88,9 +94,18 @@ function resetActions(): void {
   emit('cancel-delete')
 }
 
-function select(id: string): void {
-  emit('select', id)
-  close(true)
+async function select(entry: DirectoryTask): Promise<void> {
+  if (selectingId.value) return
+  selectingId.value = entry.taskId
+  selectionError.value = ''
+  try {
+    const task = entry.localTask || await adoptRemoteSession(entry.sessionId, entry.fullTitle)
+    if (!task) return
+    emit('select', task.id)
+    close(true)
+  } catch (cause) {
+    selectionError.value = cause instanceof Error ? cause.message : '任务读取失败，请重试'
+  } finally { selectingId.value = '' }
 }
 
 function toggleActions(id: string): void {
@@ -103,6 +118,7 @@ function onOutside(event: MouseEvent): void {
   if (open.value && root.value && !event.composedPath().includes(root.value)) close()
 }
 
+watch(open, value => { if (value) void refreshTaskDirectory() })
 watch(() => route.fullPath, () => close())
 onMounted(() => document.addEventListener('click', onOutside))
 onBeforeUnmount(() => document.removeEventListener('click', onOutside))

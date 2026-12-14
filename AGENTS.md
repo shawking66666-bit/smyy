@@ -21,10 +21,10 @@ See [docs/agent-harness/TASK_KINDS.md](docs/agent-harness/TASK_KINDS.md) and
 
 ## Stable Context
 
-For non-trivial work, read in this order:
+For non-trivial work, consult the applicable sources. Reuse verified context while it remains current:
 
-1. [docs/agent-harness/CONTEXT.md](docs/agent-harness/CONTEXT.md)
-2. [docs/agent-harness/GATES.md](docs/agent-harness/GATES.md)
+1. [docs/agent-harness/CONTEXT.md](docs/agent-harness/CONTEXT.md) for project boundaries, architecture, or terminology.
+2. [docs/agent-harness/GATES.md](docs/agent-harness/GATES.md) for required task gates and verification.
 3. The relevant feature spec, plan, and task list, if present.
 
 Do not reconstruct project knowledge from chat history if the repository already

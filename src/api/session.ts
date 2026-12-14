@@ -128,10 +128,10 @@ export function fetchSessionTranscript(
 }
 
 /** 拉取会话进度台账 */
-export function fetchSessionProgress(agentId: string, sessionId: string): Promise<SessionProgress> {
+export function fetchSessionProgress(agentId: string, sessionId: string, signal?: AbortSignal): Promise<SessionProgress> {
   /* 首页只展示案例卡片；残留的对账/成果卡片刷新也不该打 progress。 */
   if (isHomeRoute()) return Promise.resolve({})
-  return http.get(`${sessionPath(agentId, sessionId)}/progress`)
+  return http.get(`${sessionPath(agentId, sessionId)}/progress`, undefined, { signal })
 }
 
 /**
@@ -214,9 +214,9 @@ function isTerminalExternalState(state?: string): boolean {
 
 /** null 表示父会话空闲，但部署版本未报告后台工作状态。 */
 export function sessionHasWork(status: SessionRunStatus, liveRun?: boolean): boolean | null {
-  if (status.sealed === true && liveRun !== true) return false
   if (status.pendingWork === true || status.backgroundBusy === true || hasBackgroundTasks(status)) return true
   if (liveRun === true) return true
+  if (status.sealed === true) return false
   if (status.running === true) {
     if (status.backgroundBusy === false && !hasBackgroundTasks(status) && liveRun === false) return false
     if (isTerminalExternalState(status.externalState?.state) && status.backgroundBusy === false && !hasBackgroundTasks(status)) {
@@ -259,7 +259,7 @@ export async function fetchSessionWorkState(
       { limit: 1 },
       { ...options, isCurrent },
     ).catch(() => null)
-    if (typeof transcript?.running === 'boolean') liveRun = transcript.running
+    if (!transcript?.stale && typeof transcript?.running === 'boolean') liveRun = transcript.running
   }
   return {
     status,

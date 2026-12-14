@@ -1,13 +1,16 @@
+export { extractAchievementTitle, isTruncatedTitle, resolveFullAchievementTitle } from '@/utils/achievementTitle'
 import { ref, shallowRef, watch } from 'vue'
-import { fetchSessionProgress, fetchSessionTranscript, listSessions, setSessionTitle, type SessionInfo } from '@/api/session'
+import { fetchSessionProgress, fetchSessionWorkState, type SessionProgress, type SessionWorkState, setSessionTitle, type SessionInfo } from '@/api/session'
 import { fetchArtifactTree } from '@/api/artifact'
 import type { ArtifactNode } from '@/types/sandbox'
 import { taskScope } from '@/stores/taskScope'
 import { readWorkbenchBundle, writeAchievementShare, writeWorkbench } from '@/api/workbenchStore'
 import { builtinProblem } from '@/data/problemStatement'
-import { flushRemote, patchTask, tasks as workTasks } from '@/stores/tasks'
-import { listSavedAchievements, renameSavedAchievements, trashSavedAchievements, saveLatestAchievements, type SavedAchievement } from '@/api/savedAchievements'
-import { achievementPercent, MILESTONE_TOTAL } from '@/utils/analysis/achievementProgress'
+import { snapshotOf, patchTask, tasks as workTasks } from '@/stores/tasks'
+import { latestAchievementGroups, renameSavedAchievements, trashSavedAchievements, saveLatestAchievements, type SavedAchievement } from '@/api/savedAchievements'
+import { refreshTaskDirectory, taskDirectory, directoryError, updateTaskDirectoryTitle } from '@/stores/taskDirectory'
+import { TASK_TITLE_MAX_LENGTH } from '@/utils/achievementTitle'
+import { achievementStage, achievementPercent, MILESTONE_TOTAL } from '@/utils/analysis/achievementProgress'
 
 export type AchievementKind = 'analysis' | 'animation' | 'code' | 'paper' | 'other'
 export const achievementLabels: Record<AchievementKind, string> = {
@@ -15,6 +18,8 @@ export const achievementLabels: Record<AchievementKind, string> = {
 }
 export interface AchievementFile extends ArtifactNode { kind: AchievementKind }
 export interface AchievementSession extends SessionInfo {
+  localTaskId?: string
+  localOnly?: boolean
   savedFiles: SavedAchievement[]
   sourceAvailable: boolean | null
   files: AchievementFile[]
@@ -28,6 +33,7 @@ export interface AchievementSession extends SessionInfo {
   /** 进度阶段标记（S0/S1a/…），progressLine 为空时兜底展示 */
   phase: string
   /** 是否已完整交付：进度台账 nextAction=DONE。进行中的任务也展示（对齐原型/泰迪快课） */
+  statusLabel?: string
   done: boolean
   /** 进度百分比（0~100）：多信号兜底计算，见 achievementPercent() */
   percent: number
@@ -36,127 +42,15 @@ export interface AchievementSession extends SessionInfo {
   stageTotal: number | null
   /** 题型方法关键词（对齐原型「题型：MILP / …」行），非内置题为空数组 */
   keywords: string[]
-  /** 关联的题目键（去重兜底用） */
+  /** 关联题目，仅用于恢复上下文，不作为任务去重依据。 */
   caseId: string
   /** 未截断的完整名称（鼠标悬浮 title 用） */
   fullTitle: string
 }
 
-const FULL_TITLE_MAX_LEN = 300
-
-export function isTruncatedTitle(title: string): boolean {
-  return /(?:\.\.\.|…)$/.test((title || '').replace(/（我的解答）$/, '').trim())
-}
-
-function compactWithOffsets(text: string): { compact: string; offsets: number[] } {
-  let compact = ''
-  const offsets: number[] = []
-  for (let i = 0; i < text.length; i++) {
-    if (!/\s/.test(text[i])) {
-      compact += text[i]
-      offsets.push(i)
-    }
-  }
-  return { compact, offsets }
-}
-
-function extractTitleMatch(candidate: string, prefix: string, compactPrefix: string): string | null {
-  const normalized = candidate.replace(/\s+/g, ' ').trim()
-  if (!normalized || isTruncatedTitle(normalized)) return null
-  if (normalized.startsWith(prefix) && normalized.length > prefix.length) {
-    const sliced = normalized.slice(0, FULL_TITLE_MAX_LEN).trim()
-    return isTruncatedTitle(sliced) ? null : sliced
-  }
-  const { compact, offsets } = compactWithOffsets(normalized)
-  if (!compact || compact.length <= compactPrefix.length) return null
-  const needles = compactPrefix.length >= 12 ? [compactPrefix, compactPrefix.slice(0, -1)] : [compactPrefix]
-  for (const allowContains of [false, true]) {
-    for (const needle of needles) {
-      const idx = allowContains ? compact.indexOf(needle) : (compact.startsWith(needle) ? 0 : -1)
-      if (idx < 0) continue
-      const restCompactLen = compact.length - idx
-      if (restCompactLen <= needle.length) continue
-      const startOffset = offsets[idx] ?? 0
-      const sliced = normalized.slice(startOffset, startOffset + FULL_TITLE_MAX_LEN).trim()
-      if (sliced.length > prefix.length && !isTruncatedTitle(sliced)) return sliced
-    }
-  }
-  return null
-}
-
-export function resolveFullAchievementTitle(
-  displayTitle: string,
-  ...candidates: Array<string | null | undefined>
-): string {
-  const cleanDisplay = (displayTitle || '').replace(/\s+/g, ' ').trim()
-  if (!cleanDisplay) return '未命名赛题'
-  if (!isTruncatedTitle(cleanDisplay)) return cleanDisplay
-  const prefix = cleanDisplay.replace(/（我的解答）$/, '').replace(/(?:\.\.\.|…)+$/, '').trim()
-  const compactPrefix = prefix.replace(/\s+/g, '')
-  if (!prefix || !compactPrefix) return cleanDisplay
-  for (const raw of candidates) {
-    if (!raw) continue
-    const lines = raw.split(/\r?\n/).map(line => line.replace(/^\s*#{1,6}\s*/, '').trim()).filter(Boolean)
-    const variants = [...lines, raw]
-    for (const variant of variants) {
-      const matched = extractTitleMatch(variant, prefix, compactPrefix)
-      if (matched) return matched
-    }
-  }
-  return cleanDisplay
-}
-
-function normalizeDedupTitle(title: string): string {
-  return (title || '')
-    .replace(/（我的解答）$/, '')
-    .replace(/(?:\.\.\.|…)+$/, '')
-    .replace(/\s+/g, ' ')
-    .trim()
-    .toLowerCase()
-}
-
-function achievementDedupKey(item: AchievementSession): string {
-  const norm = normalizeDedupTitle(item.title || item.fullTitle || '')
-  if (norm && norm !== '未命名赛题') {
-    return `title:${norm}`
-  }
-  if (item.caseId && !item.caseId.startsWith('session-')) {
-    return `case:${item.caseId}`
-  }
-  return `sid:${item.sessionId}`
-}
-
-/**
- * 同一道赛题在历史会话中多次开跑时按题名收敛冗余卡片：
- * 优先保留已交付、已保存成果类目更多、进度更高、产物更全且最新的一条。
- */
+/** 保存包和会话按同一个执行身份收敛，不按题名隐藏独立任务。 */
 export function dedupeAchievementSessions(items: AchievementSession[]): AchievementSession[] {
-  const groups = new Map<string, AchievementSession[]>()
-  for (const item of items) {
-    const key = achievementDedupKey(item)
-    const bucket = groups.get(key)
-    if (bucket) bucket.push(item)
-    else groups.set(key, [item])
-  }
-  const out: AchievementSession[] = []
-  for (const bucket of groups.values()) {
-    const sorted = [...bucket].sort((a, b) =>
-      (b.done ? 1 : 0) - (a.done ? 1 : 0)
-      || b.savedFiles.length - a.savedFiles.length
-      || b.percent - a.percent
-      || b.files.length - a.files.length
-      || byUpdatedAtDesc(a, b))
-    if (sorted[0]) out.push(sorted[0])
-  }
-  return out.sort(byUpdatedAtDesc)
-}
-
-export function extractAchievementTitle(problem: string, fallback: string | null): string {
-  const lines = problem.split(/\r?\n/).map(line => line.replace(/^\s*#{1,6}\s*/, '').trim()).filter(Boolean)
-  const explicit = lines.find(line => /^(?:题目|赛题|题目名称|赛题名称)\s*[:：]|^[A-FＡ-Ｆ]\s*题\s*\S/i.test(line))
-  const candidate = explicit || lines.find(line => line.length <= 120 &&
-    !/^(?:请|帮我|分析以下|分析下面|以下是|附件|已上传)|(?:数学建模竞赛|数学建模比赛)$/.test(line))
-  return (candidate || fallback || '未命名赛题').replace(/^(?:题目|赛题|题目名称|赛题名称)\s*[:：]\s*/, '').trim() || '未命名赛题'
+  return [...new Map(items.map(item => [item.sessionId, item])).values()].sort(byUpdatedAtDesc)
 }
 
 export function collectAchievementFiles(nodes: ArtifactNode[]): AchievementFile[] {
@@ -213,6 +107,44 @@ function stageProgress(phase: string | undefined): { now: number; total: number 
  */
 export { achievementPercent, MILESTONE_TOTAL }
 
+function sessionLabel(progress: SessionProgress | null, work?: SessionWorkState): string {
+  const state = work?.status.externalState?.state
+  if (!work || !progress) return '状态待确认'
+  if (work.busy) return '运行中'
+  if (state === 'STOPPED') return '已停止'
+  if (state === 'WAITING_HITL' || progress.nextAction === 'WAIT_HITL') return '等待确认'
+  if (state === 'NEEDS_ATTENTION') return '需处理'
+  if (work.busy === null) return '状态待确认'
+  return ''
+}
+
+// 旧平台以 pendingWork 报告后台工作。只用于成果判定，避免改变工作台续跑策略。
+function deliveryIdle(work: SessionWorkState): boolean {
+  const { status } = work
+  if (work.busy !== false || (status.externalState?.state === 'RUNNING' && work.liveRun !== false)) return false
+  return work.authoritativeIdle ||
+    (status.backgroundBusy === undefined && status.running === false && status.pendingWork === false)
+}
+
+async function deliveryConfirmed(agent: string, progress: SessionProgress, parent: SessionWorkState, tree: ArtifactNode[], signal: AbortSignal) {
+  if (progress.nextAction === 'DONE') return true
+  if (progress.nextAction === 'CONTINUE' && parent.status.externalState?.state !== 'COMPLETED') return false
+  // 只沿最新论文主文件的归属查询，不能把任意子任务完成当作整题交付。
+  const paper = latestAchievementGroups(tree).get('paper')?.[0]
+  const child = paper?.path.match(/^(sub-[\w-]+)\/artifacts\/.+\/paper\/[^/]+\.(?:docx|pdf)$/i)?.[1]
+  if (!child || signal.aborted) return false
+  const [final, work] = await Promise.all([
+    fetchSessionProgress(agent, child, signal),
+    fetchSessionWorkState(agent, child, undefined, { signal }),
+  ])
+  if (final.nextAction !== 'DONE' || !deliveryIdle(work) || sessionLabel(final, work)) return false
+  // 旧台账可以只有 DONE。明确的非交付阶段、草稿、空文件不能用缺省规则放行。
+  if (final.phase?.trim()) return achievementStage(final.phase) === 'S5'
+  const stage = achievementStage(final.progressLine)
+  if (stage) return stage === 'S5'
+  return paper.size > 0 && !/初稿|草稿|draft/i.test(paper.name)
+}
+
 export function createAchievementLibrary() {
   const sessions = shallowRef<AchievementSession[]>([])
   const loading = ref(false)
@@ -231,107 +163,69 @@ export function createAchievementLibrary() {
     const agentId = taskScope.value.agentId
     loading.value = true
     try {
-      const [saved, removed] = await Promise.all([
-        listSavedAchievements(agentId, trash.value, request.signal),
-        listSavedAchievements(agentId, !trash.value, request.signal),
-      ])
+      await refreshTaskDirectory()
       if (request.signal.aborted) return
-      const groups = new Map<string, SavedAchievement[]>()
-      for (const item of saved) groups.set(item.sessionId, [...(groups.get(item.sessionId) ?? []), item])
-      sessions.value = [...groups].map(([sessionId, savedFiles]) => ({
-        sessionId, savedFiles, sourceAvailable: null, title: savedFiles[0].title,
-        updatedAt: savedFiles[0].savedAt, summary: '', archivedAt: null,
-        files: [], error: '', share: false, sourceTag: '', progressLine: '', phase: '', done: false,
+      error.value = directoryError.value
+      const list = taskDirectory.value.filter(item => item.inTrash === trash.value)
+      sessions.value = list.map(item => ({
+        ...item, localTaskId: item.localTask?.id, savedFiles: item.savedFiles,
+        files: [], error: '', share: item.bundle.share, sourceTag: '', progressLine: '', phase: '', done: false,
         percent: 0, stageNow: null, stageTotal: null, keywords: [],
-        caseId: '', fullTitle: savedFiles[0].title,
-      })).sort(byUpdatedAtDesc)
+        caseId: item.bundle.snapshot?.caseId || item.localTask?.caseId || '', fullTitle: item.fullTitle,
+      }))
       if (trash.value) return
-      let allSessions: SessionInfo[]
-      try { allSessions = await listSessions(agentId, true, { signal: request.signal }) }
-      catch {
-        if (!request.signal.aborted) error.value = '原对话暂时不可用，已保存成果仍可查看和下载'
-        return
-      }
-      if (request.signal.aborted) return
-      const liveIds = new Set(allSessions.map(item => item.sessionId))
-      sessions.value = sessions.value.map(item => ({ ...item, sourceAvailable: liveIds.has(item.sessionId) }))
-      const hidden = new Set(removed.map(item => item.sessionId))
-      /* 只列主会话：sub-* 是智能体派发的子会话，没有扩展端点（拉快照必 404），
-         且它的产物已合并进父会话的产物树——单独成卡只会重复并制造 404 噪音 */
-      const list = allSessions.filter(session => !session.sessionId.startsWith('sub-') && !hidden.has(session.sessionId))
       // 每批四条，避免历史会话多时一次发出所有文件请求。
       for (let i = 0; i < list.length && !request.signal.aborted; i += 4) {
-        const batch = await Promise.all(list.slice(i, i + 4).map(async (session): Promise<AchievementSession | null> => {
+        const batch = await Promise.all(list.slice(i, i + 4).map(async (session): Promise<AchievementSession> => {
+          const base = sessions.value.find(item => item.sessionId === session.sessionId)!
+          if (session.localOnly || session.sourceAvailable !== true) return base
           try {
-            const [tree, bundle, progress] = await Promise.all([
+            const [treeResult, progressResult, workResult] = await Promise.allSettled([
               fetchArtifactTree(agentId, session.sessionId, request.signal),
-              readWorkbenchBundle(session.sessionId, () => !request.signal.aborted),
-              fetchSessionProgress(agentId, session.sessionId).catch(() => null),
+              fetchSessionProgress(agentId, session.sessionId, request.signal),
+              fetchSessionWorkState(agentId, session.sessionId, undefined, { signal: request.signal }),
             ])
+            const tree = treeResult.status === 'fulfilled' ? treeResult.value : []
+            const progress = progressResult.status === 'fulfilled' ? progressResult.value : null
+            const itemError = treeResult.status === 'rejected' || progressResult.status === 'rejected'
+              ? '部分成果或进度暂时无法读取，请刷新重试' : ''
+            const bundle = session.bundle
             const snapshot = bundle.snapshot
             const problem = snapshot?.fromDetail && snapshot.protoId ? builtinProblem(snapshot.protoId) : null
-            /* 标题优先级：手工重命名（session.title 非空）> 题面提取 > 自动标题 ——
-               用户显式起的名字必须赢过任何自动推导，否则「重命名」看起来无效 */
-            const manualTitle = session.title?.trim() || ''
-            /* 非手工命名的标题追加「（我的解答）」——对齐原型卡片标题样式；
-               手工重命名是用户显式起的名字，保持原样 */
-            const autoTitle = problem?.title ||
-              extractAchievementTitle(snapshot?.title || '', session.title)
-            const title = manualTitle ||
-              (autoTitle.endsWith('（我的解答）') ? autoTitle : `${autoTitle}（我的解答）`)
             /* 来源标签与原型卡片的 tag 对齐：真题带题号，平台案例/自建任务按快照来源区分 */
             const sourceTag = snapshot?.fromDetail && snapshot.protoId
               ? snapshot.protoId
               : snapshot?.caseId ? '平台案例' : '自建任务'
-            /* 进度台账（泰迪快课同款）：拉不到不阻塞列表，只少一行进度文案 */
-            /* 口径对齐原型与泰迪快课「我的教材」：**只要会话记录存在就展示**，
-               产物为空也列出（空跑/失败的会话同样是历史记录，用户要能看见并进去继续）。
-               之前 `if (!files.length) return null` 会把这类会话整条丢掉，
-               表现为「有记录但我的成果为空」，已按用户口径移除。 */
             const files = collectAchievementFiles(tree)
-            const stage = stageProgress(progress?.phase)
-            const done = progress?.nextAction === 'DONE'
+            const work = workResult.status === 'fulfilled' ? workResult.value : undefined
             const progressLine = progress?.progressLine ?? ''
-            const phase = progress?.phase ?? ''
-            const percent = achievementPercent({ done, phase, progressLine, files })
-            const resolvedTitle = groups.get(session.sessionId)?.[0].title || title
-            const localTask = workTasks.value.find(item => item.threadId === session.sessionId)
-            let fullTitle = resolveFullAchievementTitle(
-              resolvedTitle,
-              snapshot?.displayTitle,
-              snapshot?.title,
-              localTask?.displayTitle,
-              localTask?.title,
-              session.summary,
-            )
-            if (isTruncatedTitle(fullTitle)) {
-              const transcript = await fetchSessionTranscript(
-                agentId,
-                session.sessionId,
-                undefined,
-                { signal: request.signal },
-              ).catch(() => null)
-              const userTexts = (transcript?.messages ?? [])
-                .filter(msg => msg.role === 'user')
-                .map(msg => (msg.content ?? []).map(part => part.text ?? '').join('\n').trim())
-                .filter(Boolean)
-              if (userTexts.length) {
-                fullTitle = resolveFullAchievementTitle(resolvedTitle, ...userTexts)
+            const phase = achievementStage(progress?.phase) ?? achievementStage(progressLine) ?? ''
+            const stage = stageProgress(phase)
+            let statusLabel = sessionLabel(progress, work)
+            let done = false
+            if (progress && work && deliveryIdle(work) && !statusLabel) {
+              try {
+                done = await deliveryConfirmed(agentId, progress, work, tree, request.signal)
+              } catch {
+                statusLabel = '交付待确认'
               }
             }
+            if (!done && !statusLabel && work?.status.running && work.liveRun === false) statusLabel = '本轮已结束'
+            const percent = achievementPercent({ done, phase, progressLine, files })
+            const resolvedTitle = session.title || '未命名赛题'
             return {
               ...session, title: resolvedTitle,
-              savedFiles: groups.get(session.sessionId) ?? [], sourceAvailable: true,
-              files, error: '', share: bundle.share, sourceTag,
-              progressLine, phase, done, percent,
+              savedFiles: session.savedFiles, sourceAvailable: true, localTaskId: session.localTask?.id,
+              files, error: itemError, share: bundle.share, sourceTag,
+              progressLine, phase, done, percent, statusLabel,
               stageNow: stage?.now ?? null, stageTotal: stage?.total ?? null,
               keywords: problem?.keywords ?? [],
               caseId: snapshot?.caseId ?? '',
-              fullTitle,
+              fullTitle: session.fullTitle,
             }
           } catch (cause) {
             if (!request.signal.aborted) error.value = '部分任务的完成状态读取失败，请刷新重试'
-            return null
+            return { ...base, error: '成果信息暂时无法读取，请刷新重试' }
           }
         }))
         if (request.signal.aborted) return
@@ -386,45 +280,45 @@ export function createAchievementLibrary() {
     }
   }
 
-  /**
-   * 重命名成果（= 会话标题，泰迪快课同款交互）。
-   *
-   * <p>后端是 UPDATE agent_session_owners，会话不存在时静默影响 0 行——
-   * 成果列表里的会话必然已落库，不用担心改了个寂寞。</p>
-   */
+  /** 独立成果为主记录；原会话和工作台快照同步同一个手动名称。 */
   async function rename(sessionId: string, title: string): Promise<boolean> {
     const next = title.trim()
     if (!taskScope.value || !next) return false
+    if (next.length > TASK_TITLE_MAX_LENGTH) {
+      error.value = `成果名称不能超过 ${TASK_TITLE_MAX_LENGTH} 字，请缩短名称后重试`
+      return false
+    }
+    const scope = taskScope.value
+    const target = sessions.value.find(item => item.sessionId === sessionId)
+    if (!target) return false
+    const isCurrent = () => taskScope.value?.key === scope.key && !controller?.signal.aborted
+    const retained = target.savedFiles.length > 0
+    let stored = false
+    error.value = ''
     try {
-      if (sessions.value.find(item => item.sessionId === sessionId)?.savedFiles.length) {
-        await renameSavedAchievements(taskScope.value.agentId, sessionId, next)
-        if (controller?.signal.aborted) return false
-        sessions.value = sessions.value.map(item => item.sessionId === sessionId ? { ...item, title: next,
-          fullTitle: next,
-          savedFiles: item.savedFiles.map(file => ({ ...file, title: next })) } : item)
-        return true
-      }
-      await setSessionTitle(taskScope.value.agentId, sessionId, next)
-      /* 同步本地任务标题（工作台任务切换器读 displayTitle）：
-         有本地任务就 patch 并推送，没有就把快照里的 displayTitle 一起写回后端 */
+      if (retained) await renameSavedAchievements(scope.agentId, sessionId, next)
+      else await setSessionTitle(scope.agentId, sessionId, next, { isCurrent })
+      if (!isCurrent()) return false
+      stored = true
       const task = workTasks.value.find(item => item.threadId === sessionId)
-      if (task) {
-        patchTask(task.id, { displayTitle: next, displayTitleSource: 'manual' })
-        await flushRemote()
-      } else {
-        const bundle = await readWorkbenchBundle(sessionId)
-        if (bundle.snapshot) {
-          await writeWorkbench(sessionId, { ...bundle.snapshot, displayTitle: next, displayTitleSource: 'manual', updatedAt: Date.now() })
-        }
+      if (task) patchTask(task.id, { displayTitle: next, displayTitleSource: 'manual' })
+      updateTaskDirectoryTitle(sessionId, next)
+      sessions.value = sessions.value.map(item => item.sessionId === sessionId ? {
+        ...item, title: next, fullTitle: next,
+        savedFiles: item.savedFiles.map(file => ({ ...file, title: next })),
+      } : item)
+      if (target.sourceAvailable !== false) {
+        if (retained) await setSessionTitle(scope.agentId, sessionId, next, { isCurrent })
+        if (!isCurrent()) return false
+        const snapshot = task ? snapshotOf(task) : (await readWorkbenchBundle(sessionId, isCurrent)).snapshot
+        if (!isCurrent()) return false
+        if (snapshot) await writeWorkbench(sessionId,
+          { ...snapshot, displayTitle: next, displayTitleSource: 'manual', updatedAt: Date.now() }, isCurrent)
       }
-      if (controller?.signal.aborted) return false
-      sessions.value = sessions.value.map(session =>
-        session.sessionId === sessionId ? { ...session, title: next, fullTitle: next } : session)
       return true
     } catch (cause) {
-      if (!controller?.signal.aborted) {
-        error.value = cause instanceof Error ? cause.message : '重命名失败，请重试'
-      }
+      if (isCurrent()) error.value = (stored ? '名称已保存，但原对话名称同步未完成，请重试：' : '')
+        + (cause instanceof Error ? cause.message : '重命名失败，请重试')
       return false
     }
   }
@@ -441,7 +335,7 @@ export function createAchievementLibrary() {
     error.value = ''
     try {
       const tree = await fetchArtifactTree(agentId, session.sessionId, controller?.signal)
-      const savedFiles = await saveLatestAchievements(agentId, session.sessionId, session.title || '未命名赛题', tree, [], controller?.signal)
+      const savedFiles = await saveLatestAchievements(agentId, session.sessionId, session.fullTitle || session.title || '未命名赛题', tree, [], controller?.signal)
       if (!savedFiles.length) throw new Error('还没有可保存的分析、代码、动画或论文')
       if (controller?.signal.aborted) return false
       sessions.value = sessions.value.map(item => item.sessionId === session.sessionId ? { ...item, savedFiles } : item)

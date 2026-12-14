@@ -31,6 +31,7 @@
 | [stores/analysis.ts](../../src/stores/analysis.ts) | 开题、追问、闸门、后台跟随与当前运行状态 |
 | [stores/analysis](../../src/stores/analysis/) | 题目与附件暂存、会话绑定、已消费确认卡记录；各自为模块单例，不反向依赖入口仓 |
 | [stores/tasks.ts](../../src/stores/tasks.ts)、[taskScope.ts](../../src/stores/taskScope.ts) | 本地任务、账号分区和身份撤销 |
+| [stores/taskDirectory.ts](../../src/stores/taskDirectory.ts) | 成果、历史对话和工作台切换器的共用目录；按会话身份关联本机任务和独立成果，不按题名去重 |
 | [src/api](../../src/api/) | HTTP、鉴权、会话、AG-UI、产物和上传 |
 | [utils/analysis/live](../../src/utils/analysis/live/) | 事件归约、显示过滤、实时渲染和历史对账 |
 | [src/engine](../../src/engine/) | Python/文件工作区和执行引擎，不是分析状态机 |

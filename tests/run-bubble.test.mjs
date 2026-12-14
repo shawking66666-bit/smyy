@@ -24,7 +24,8 @@ test('开题暂停后在原气泡收尾，不追加错误或报告消息', () =>
   const el = { querySelector: () => ({}) }
   const hooks = { reuse: () => Promise.resolve(false), start() {}, status: () => 'failed', failureText: () => '你暂停了这个任务' }
   const context = vm.createContext({ runtime: {}, analysisHeadHTML: () => '', getAnalysisHooks: () => hooks, analysisRef: () => ({ caseId: 'case' }), document: { createElement: () => el }, workHost: () => ({ appendChild() {} }), scrollBottom() {}, syncHead() {}, liveBoxHTML: () => '', setInterval: (fn) => { tick = fn; return 1 }, clearInterval() {}, sealRunBubble: (...args) => { sealed = args }, artifactCardBoot: () => { artifacts++ }, syncGate() {}, syncSteps() {}, refreshArtCard() {}, attachStripSync() {}, scrollBottomIfStick() {}, isTransportErrorText: () => false })
-  const boot = source.slice(source.indexOf('export function analysisBoot('), source.indexOf('export function analysisCodeNote')).replace('export ', '')
+  context.workKey = () => 'task'
+  const boot = source.slice(source.indexOf('const analysisBoots'), source.indexOf('export function analysisCodeNote')).replaceAll('export function', 'function')
   vm.runInContext(boot, context)
   context.analysisBoot('题目', false, () => { completed++ })
   tick()

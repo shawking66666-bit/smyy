@@ -21,7 +21,7 @@ globalThis.fetch = (url, options) => {
   return respond(url, options)
 }
 const bundle = await build({
-  stdin: { contents: `export * from '@/stores/achievementLibrary'; export * from '@/stores/taskScope';
+  stdin: { contents: `export * from '@/stores/achievementLibrary'; export * from '@/stores/taskScope'; export * from '@/stores/taskDirectory'; export * from '@/stores/sessionHistory';
     export * from '@/stores/tasks'; export * from '@/api/savedAchievements'; export { observeArtifactTrees, fetchArtifactTree } from '@/api/artifact'; export { workTaskTitle } from '@/utils/workTaskTitle'; export { pickMainFiles, flattenFiles, categoryOf } from '@/utils/analysis/artifact/render'; export { fetchSessionTranscript } from '@/api/session';`, resolveDir: root, loader: 'ts' },
   bundle: true, platform: 'browser', format: 'esm', write: false,
   define: { 'process.env.NODE_ENV': '"production"', 'import.meta.env': '{}' },
@@ -67,6 +67,7 @@ function backend() {
     if (url.pathname.endsWith('/sessions')) return Response.json(listing.filter(item => !deleted.has(item.sessionId)))
     if (url.pathname.endsWith('/artifacts')) return Response.json(trees[url.pathname] ?? completeFiles())
     if (url.pathname.endsWith('/content')) return Response.json({path:url.searchParams.get('path'),content:JSON.stringify(url.searchParams.get('path').endsWith('/state.json') ? state : qa)})
+    if (url.pathname.endsWith('/run-status')) return Response.json({running:false,backgroundBusy:false});
     if (url.pathname.endsWith('/progress')) return Response.json({phase:'S3',nextAction:'CONTINUE'})
     if (url.pathname.endsWith('/extensions') && options.method === 'PUT') return Response.json({entries:JSON.parse(options.body).entries})
     if (url.pathname.endsWith('/title')) return new Response(null,{status:204})
@@ -74,8 +75,9 @@ function backend() {
     throw Error('Unexpected request: '+url)
   }
 }
+let readerAccount = 0
 function readerFor(t) {
-  account('library-a'); backend()
+  account('library-' + ++readerAccount); backend()
   const reader = M.createAchievementLibrary(); t.after(reader.dispose)
   return reader
 }
@@ -332,81 +334,72 @@ test('台账阶段只折算到该阶段之前：S5 进行中不等于交付完�
   assert.equal(at({ phase:'S5', files:[{ path:'artifacts/case-a/paper/paper_v1.0.docx' }] }), 86)
 })
 
-test('BUG-012：同一赛题未保存的重复空会话收敛为进度最高的一条，已保存条目保留', async t => {
-  const base = (overrides) => ({
-    sessionId: 'main-x',
-    summary: '',
-    updatedAt: '2026-12-01T10:00:00Z',
-    archivedAt: null,
-    title: '微网与外部电网电力调控策略',
-    savedFiles: [],
-    sourceAvailable: true,
-    files: [],
-    error: '',
-    share: false,
-    sourceTag: '自建任务',
-    progressLine: '',
-    phase: 'S0',
-    done: false,
-    percent: 0,
-    stageNow: 1,
-    stageTotal: 6,
-    keywords: [],
-    caseId: '',
-    fullTitle: '微网与外部电网电力调控策略',
-    ...overrides,
-  })
-  const dedupedUnsaved = M.dedupeAchievementSessions([
-    base({ sessionId: 'main-newer-empty', updatedAt: '2026-12-01T12:00:00Z', percent: 0 }),
-    base({ sessionId: 'main-progress', updatedAt: '2026-12-01T11:00:00Z', percent: 29 }),
-  ])
-  assert.deepEqual(dedupedUnsaved.map(item => item.sessionId), ['main-progress'])
-
-  const savedAndUnsaved = M.dedupeAchievementSessions([
-    base({ sessionId: 'main-unsaved-dup', updatedAt: '2026-12-01T12:00:00Z', percent: 0 }),
-    base({
-      sessionId: 'main-saved',
-      updatedAt: '2026-12-01T09:00:00Z',
-      percent: 29,
-      savedFiles: [{ id: 's1', agentId: 'a', sessionId: 'main-saved', title: '微网与外部电网电力调控策略', category: 'analysis', savedAt: '2026-12-01T09:00:00Z', deletedAt: null }],
-    }),
-  ])
-  assert.deepEqual(savedAndUnsaved.map(item => item.sessionId), ['main-saved'])
-
-  const bothSaved = M.dedupeAchievementSessions([
-    base({
-      sessionId: 'main-saved-1',
-      title: '2026 国赛 A 题：中药材热风烘干。圆柱形药材长 25 cm、半径 2 cm...',
-      fullTitle: '2026 国赛 A 题：中药材热风烘干。圆柱形药材长 25 cm、半径 2 cm...',
-      updatedAt: '2026-11-10T17:40:20Z',
-      percent: 14,
-      savedFiles: [{ id: 's-new-1', agentId: 'a', sessionId: 'main-saved-1', title: '2026 国赛 A 题：中药材热风烘干。圆柱形药材长 25 cm、半径 2 cm...', category: 'analysis', savedAt: '2026-11-10T17:40:20Z', deletedAt: null }],
-    }),
-    base({
-      sessionId: 'main-saved-3',
-      title: '2026 国赛 A 题：中药材热风烘干。圆柱形药材长 25 cm、半径 2 cm...',
-      fullTitle: '2026 国赛 A 题：中药材热风烘干。圆柱形药材长 25 cm、半径 2 cm、初始含水率 60% 请建立传热传质模型',
-      updatedAt: '2026-11-06T14:51:19Z',
-      percent: 43,
-      savedFiles: [
-        { id: 's-old-1', agentId: 'a', sessionId: 'main-saved-3', title: '2026 国赛 A 题：中药材热风烘干。圆柱形药材长 25 cm、半径 2 cm...', category: 'analysis', savedAt: '2026-11-06T14:51:19Z', deletedAt: null },
-        { id: 's-old-2', agentId: 'a', sessionId: 'main-saved-3', title: '2026 国赛 A 题：中药材热风烘干。圆柱形药材长 25 cm、半径 2 cm...', category: 'animation', savedAt: '2026-11-06T14:51:19Z', deletedAt: null },
-        { id: 's-old-3', agentId: 'a', sessionId: 'main-saved-3', title: '2026 国赛 A 题：中药材热风烘干。圆柱形药材长 25 cm、半径 2 cm...', category: 'code', savedAt: '2026-11-06T14:51:19Z', deletedAt: null },
-      ],
-    }),
-  ])
-  assert.deepEqual(bothSaved.map(item => item.sessionId), ['main-saved-3'])
-
-  // 完整 refresh 流程下验证：同题两条未保存会话只展示进度更高的一条
+test('第二轮 BUG-013：同名独立任务保留，同一会话的保存包和远端记录只出现一次', async t => {
   const reader = readerFor(t)
-  listing = [
-    { sessionId: 'main-dup-empty', title: '微网与外部电网电力调控策略', summary: '', updatedAt: '2026-12-01T12:00:00Z', archivedAt: null },
-    { sessionId: 'main-dup-work', title: '微网与外部电网电力调控策略', summary: '', updatedAt: '2026-12-01T11:00:00Z', archivedAt: null },
-  ]
-  trees['/api/agents/' + M.taskScope.value.agentId + '/sessions/main-dup-empty/artifacts'] = []
-  trees['/api/agents/' + M.taskScope.value.agentId + '/sessions/main-dup-work/artifacts'] = completeFiles()
+  listing = ['main-first', 'main-second'].map((id, i) => ({ ...session(id), title: '同一道赛题', updatedAt: `2026-12-0${i + 1}` }))
+  savedRows = ['analysis', 'code'].map(category => ({ id: category, agentId: M.taskScope.value.agentId,
+    sessionId: 'main-first', title: '同一道赛题', category, savedAt: '2026-12-01', deletedAt: null }))
   await reader.refresh()
-  assert.deepEqual(reader.sessions.value.map(item => item.sessionId), ['main-dup-work'])
+  assert.deepEqual(reader.sessions.value.map(item => item.sessionId), ['main-second', 'main-first'])
+  assert.equal(reader.sessions.value[1].savedFiles.length, 2)
+  assert.equal(M.dedupeAchievementSessions([...reader.sessions.value, reader.sessions.value[1]]).length, 2)
+  const task = M.beginTask({ title: '同一道赛题', protoId: '', fromDetail: false })
+  M.setTaskThread(task.id, 'main-first')
+  await reader.refresh()
+  assert.equal(reader.sessions.value.length, 2)
+  assert.equal(reader.sessions.value.find(item => item.sessionId === 'main-first').localTaskId, task.id)
+  M.removeTask(task.id)
+})
+
+test('三处共用任务目录：超过12条、同名独立、草稿、归档及回收站使用相同身份，认领不启动运行', async t => {
+  const reader = readerFor(t)
+  listing = Array.from({length:15}, (_, index) => ({...session(`main-${index}`), title:'相同题名', updatedAt:`2026-12-${String(index + 1).padStart(2,'0')}`}))
+  listing.push(session('sub-child'))
+  const draft = M.beginTask({title:'尚未运行的任务', protoId:'', fromDetail:false})
+  const saved = (id, deletedAt=null) => ({id, sessionId:id, title:'独立归档', category:'paper', savedAt:'2026-12-01', deletedAt})
+  savedRows = [saved('main-gone'), saved('main-trash', '2026-12-01')]
+  await reader.refresh()
+  const history = M.createSessionHistoryReader(); t.after(history.dispose)
+  await history.loadSessions()
+  assert.equal(M.taskDirectory.value.length,18)
+  assert.equal(reader.sessions.value.length,17, '正常成果列表只排除回收站，不排除独立任务和草稿')
+  assert.equal(history.sessions.value.length,18, '回收站不删除对话目录')
+  assert.deepEqual(reader.sessions.value.map(item=>[item.sessionId,item.fullTitle]),
+    M.taskDirectory.value.filter(item=>!item.inTrash).map(item=>[item.sessionId,item.fullTitle]))
+  assert.deepEqual(history.sessions.value.map(item=>[item.sessionId,item.title]),
+    M.taskDirectory.value.map(item=>[item.sessionId,item.fullTitle]))
+  await history.readSession(`draft:${draft.id}`)
+  assert.match(history.notice.value,/尚未开始/)
+  await history.readSession('main-gone')
+  assert.match(history.notice.value,/原对话已清理/)
+  const previousSelection = M.currentId.value
+  await history.readSession('main-trash')
+  assert.equal(M.currentId.value,previousSelection,'只读历史不能切换工作台任务')
+  const adopted = await M.adoptRemoteSession('main-14','相同题名')
+  assert.equal(M.currentId.value,adopted.id)
+  assert.equal(M.taskDirectory.value.filter(item=>item.sessionId==='main-14').length,1)
+  assert.ok(requests.every(item=>item.options.method==='GET'),'读取和认领不得发送运行、删除或计费请求')
+  M.forgetTaskDirectorySession('main-14')
+  M.removeTask(adopted.id)
+  assert.equal(M.taskDirectory.value.some(item=>item.sessionId==='main-14'),false,'删除确认后目录同步撤下')
+  M.removeTask(draft.id)
+})
+
+test('产物或进度失败只降级附属信息，不丢任务和已保存成果', async t => {
+  const reader = readerFor(t)
+  const prefix = '/api/agents/' + M.taskScope.value.agentId + '/sessions/main-a'
+  savedRows = [{id:'saved', sessionId:'main-a', title:'保留任务', category:'paper', savedAt:'2026-12-01', deletedAt:null}]
+  overrides[prefix + '/artifacts'] = () => Response.json({message:'artifacts unavailable'}, {status:503})
+  await reader.refresh()
+  assert.equal(reader.sessions.value.length, 1)
+  assert.equal(reader.sessions.value[0].sourceAvailable, true)
+  assert.equal(reader.sessions.value[0].savedFiles.length, 1)
+  assert.match(reader.sessions.value[0].error, /无法读取/)
+  delete overrides[prefix + '/artifacts']
+  overrides[prefix + '/progress'] = () => Response.json({message:'progress unavailable'}, {status:503})
+  await reader.refresh()
+  assert.equal(reader.sessions.value[0].files.length, 6)
+  assert.match(reader.sessions.value[0].error, /无法读取/)
 })
 
 test('BUG-013：省略号截断标题优先从快照题面还原完整名称，并按需兜底转录消息', async t => {
@@ -491,4 +484,71 @@ test('带入新对话从成果 zip 解压出白名单文件，优先主入口、
   assert.ok(names.includes('animation_summary.md'), '不同分类同名文件应自动加分类前缀去重')
   assert.ok(names.includes('demo.html'))
   assert.ok(!names.some(n => n.endsWith('.zip') || n.endsWith('.mp4') || n === 'huge.txt'))
+})
+test('成果只认已空闲的最终交付，阶段可带说明，停机与待确认不冒充完成', async t => {
+  const reader = readerFor(t)
+  const root = '/api/agents/' + M.taskScope.value.agentId + '/sessions/'
+  const main = root + 'main-a'
+  const child = root + 'sub-paper'
+  const paper = file('paper_v1.0.docx','paper/')
+  trees[main+'/artifacts'] = [{...paper,path:'sub-paper/'+paper.path}]
+  let action = 'IDLE', phase = 'S5（论文交付）', busy = false
+  overrides[main+'/progress'] = () => Response.json({phase:'阶段=S1a（建模）',nextAction:action})
+  overrides[child+'/progress'] = () => Response.json({phase,nextAction:'DONE'})
+  overrides[child+'/run-status'] = () => Response.json({running:false,backgroundBusy:false})
+  overrides[main+'/run-status'] = () => Response.json({running:busy,backgroundBusy:busy})
+  const read = async () => { await reader.refresh(); return reader.sessions.value[0] }
+  assert.equal((await read()).phase,'S1A')
+  assert.equal((await read()).percent,100)
+  phase='S3'
+  assert.equal((await read()).done,false)
+  action='WAIT_HITL'
+  assert.equal((await read()).statusLabel,'等待确认')
+  action='DONE'; busy=true
+  assert.equal((await read()).done,false)
+  busy=false
+  assert.equal((await read()).done,true)
+  overrides[main+'/run-status'] = () => Response.json({running:false,backgroundBusy:false,externalState:{state:'STOPPED'}})
+  assert.equal((await read()).statusLabel,'已停止')
+})
+
+test('第二轮 BUG-017/020 兼容缺阶段及旧版 pendingWork，不放过冲突状态', async t => {
+  const reader = readerFor(t)
+  const base = '/api/agents/' + M.taskScope.value.agentId + '/sessions/'
+  const main = base + 'main-a', child = base + 'sub-final'
+  const legacy = { running: false, pendingWork: false }
+  let parent = legacy, sub = legacy, action = 'UNKNOWN'
+  let final = { nextAction: 'DONE', phase: null }
+  overrides[main+'/progress'] = () => Response.json({nextAction:action})
+  overrides[main+'/run-status'] = () => Response.json(parent)
+  overrides[child+'/progress'] = () => Response.json(final)
+  overrides[child+'/run-status'] = () => Response.json(sub)
+  const check = async (expected, name='paper_v1.0.docx', size=100) => {
+    const paper = file(name,'paper/')
+    trees[main+'/artifacts'] = [{...paper,path:'sub-final/'+paper.path,size}]
+    await reader.refresh()
+    assert.equal(reader.sessions.value[0].percent === 100, expected, JSON.stringify({parent,sub,action,final,name,size}))
+  }
+  await check(true)
+  await check(false,'paper_draft.docx')
+  await check(false,'paper_v1.0.pdf',0)
+  final = {nextAction:'DONE',progressLine:'阶段=S3'}
+  await check(false)
+  final = {nextAction:'DONE'}
+  for (const conflict of [{running:false},{...legacy,pendingWork:true},{...legacy,backgroundBusy:true},
+    {...legacy,backgroundTasks:[{}]},{...legacy,running:true},{...legacy,externalState:{state:'RUNNING'}}]) {
+    sub = conflict
+    await check(false)
+  }
+  sub = {running:false,backgroundBusy:false}
+  await check(true,'paper_v1.0.pdf')
+  action = 'CONTINUE'
+  await check(false)
+  parent = {...legacy,externalState:{state:'COMPLETED'}}
+  await check(true)
+  action = 'DONE'
+  parent = legacy
+  await check(true)
+  parent = {running:false}
+  await check(false)
 })

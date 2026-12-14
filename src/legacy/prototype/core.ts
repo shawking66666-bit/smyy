@@ -52,7 +52,7 @@ export { pickData, pickFile, pickProblem } from './workbench/attachments'
 export {
   animationBoot, codeBoot, genAnim, realChannelsReset, refreshAnimDrawer, regAnims, wireRealCodeActions,
 } from './workbench/channels'
-export { workHostEl, workMountedId, workSessionDrop, workSessionResume, workSessionClear, workSessionUseScope } from './workbench/session'
+export { workHostEl, workMountedId, workSessionStop, workSessionDrop, workSessionResume, workSessionClear, workSessionUseScope } from './workbench/session'
 export { railSync, sendQuick, workChromeSync } from './workbench/rail'
 export { openCaseCodeSandbox, openSandboxArtifacts, openSandboxRun, pushSandboxResult, sandboxRunBtn } from './workbench/sandbox'
 export { miniHTML, miniTab, renderMine, setMiniTab, toggleShare, toggleWork } from './mine'

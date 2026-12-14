@@ -13,7 +13,7 @@ import { pushMsg } from './chat'
 import { openArtifactView } from './drawer'
 import { syncGate, syncSteps } from './gates'
 import { railArtCount, railArtHost, railTabBadgeRefresh } from './rail'
-import { workHost } from './session'
+import { workHost, workKey } from './session'
 import { mkey, scrollBottom, setPhase } from './state'
 
 /** 四问的中文序号，用来拼「问题一」这种说法 */
@@ -315,6 +315,13 @@ export function scrollBottomIfStick(){
  * 一次 run 覆盖四个问题，所以只在入口等一次；后面每一步读的都是同一份缓存，
  * 不会再等第二次。失败 / 超时 / 用户点跳过，都直接放行走内置剧本。
  */
+const analysisBoots = new Map();
+
+export function analysisBootStop(key){
+  if(key){ analysisBoots.get(key)?.(); return; }
+  Array.from(analysisBoots.values()).forEach(function(stop){ stop(); });
+}
+
 export function analysisBoot(title,fromDetail,cb){
   runtime.analysisFromDetail=!!fromDetail;   /* 后面每一步都要用它决定题面来源 */
   var H=getAnalysisHooks();
@@ -335,10 +342,18 @@ export function analysisBoot(title,fromDetail,cb){
   var liveBox=el.querySelector('.lv-stream');
   if(H.liveMount) H.liveMount(liveBox);
 
+  var key=workKey();
+  analysisBootStop(key);
   var done=false, timer=null, seenRunning=false;
-  function finish(note=''){
-    if(done) return; done=true;
+  function stop(){
+    done=true;
     if(timer) clearInterval(timer);
+    analysisBoots.delete(key);
+  }
+  analysisBoots.set(key,stop);
+  function finish(note=''){
+    if(done) return;
+    stop();
     sealRunBubble(el,liveBox,H,note);
     cb();
     artifactCardBoot(ref.caseId);
@@ -354,6 +369,7 @@ export function analysisBoot(title,fromDetail,cb){
   }).catch(function(){ if(!done) H.start(ref); });
 
   timer=setInterval(function(){
+    if(done) return;
     var st=H.status();
     if(st==='running') seenRunning=true;
     /* 头部：只重写模具（与时间无关），秒数走 paintText；实时区原样累加 */

@@ -83,7 +83,7 @@ export function resolveCase(
   /** 刷新后的兜底：开题那一刻记下的题目文件名列表（附件暂存区已空时用它） */
   paperNamesFallback: string[] = [],
 ): CaseRef | null {
-  const builtin = builtinProblem(protoId)
+  const builtin = fromDetail ? builtinProblem(protoId) : null
   if (builtin) {
     return {
       protoId: builtin.protoId,
@@ -110,7 +110,7 @@ export function resolveCase(
 
   if (hasTyped) {
     return {
-      protoId: protoId ?? '',
+      protoId: '',
       caseId: `user-${shortHash(typed)}`,
       title: typed.slice(0, 40),
       text: typed,
@@ -122,9 +122,9 @@ export function resolveCase(
   /* 题面来自题目文件。会话键用文件名列表算 —— 与「同一段题面得到同一个目录名」
      同一个性质：文件不变，会话就稳定，刷新后还能接回产物。 */
   return {
-    protoId: protoId ?? '',
+    protoId: '',
     caseId: `user-${shortHash(`paper:${paperNames.join('|')}`)}`,
-    title: (problemTitle('home') || paperNames[0] || '').slice(0, 40),
+    title: problemTitle('home') || paperNames[0] || '',
     text: '',
     source: 'user',
     attachments: [],

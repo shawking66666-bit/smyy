@@ -68,14 +68,19 @@ const STAGE_CELLS: Record<string, number> = {
 }
 
 /** 从 phase / progressLine 里认阶段标记；认不出返回 null（不编） */
-export function milestoneFromStageText(text: string): number | null {
+export function achievementStage(text?: string): string | null {
   const matched = /(?:^|[^a-z0-9])S\s*([0-5])\s*([ab])?(?![a-z0-9])/i.exec(text || '')
   if (!matched) return null
   const suffix = (matched[2] ?? '').toUpperCase()
   /* S1 无后缀按 S1A 处理（阶段标记里 S1 泛指整题解析） */
   const key = `S${matched[1]}${suffix || (matched[1] === '1' ? 'A' : '')}`
   const cells = STAGE_CELLS[key]
-  return cells ?? null
+  return cells == null ? null : key
+}
+
+export function milestoneFromStageText(text: string): number | null {
+  const stage = achievementStage(text)
+  return stage ? STAGE_CELLS[stage] : null
 }
 
 /** 成果进度百分比：0~86（未交付） 或 100（已交付） */

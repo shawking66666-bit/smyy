@@ -62,7 +62,11 @@ import {
 
 export function createAnalysisHooks(): PrototypeAnalysisHooks {
   return {
-    resolveCase,
+    resolveCase: (...args) => {
+      const ref = resolveCase(...args)
+      // 首页计费确认与开题共用完整输入，不能拿内部短标题代替题面。
+      return ref?.source === 'user' && ref.text ? { ...ref, title: ref.text } : ref
+    },
     available,
     start: (ref) => {
       void start(ref)

@@ -49,6 +49,7 @@ import { generateHomeInvite, updateHomeInvite } from './home-invite.mjs'
 import { generateMemberPayment, updateMemberPayment } from './member-payment.mjs'
 import { generateHomeCaseSample, updateHomeCaseSample } from './home-case-sample.mjs'
 import { generateConversationRecovery } from './conversation-recovery.mjs'
+import { generateTaskLifecycle } from './task-lifecycle.mjs'
 
 const ROOT = path.resolve(import.meta.dirname, '../..')
 const SPLIT = path.resolve(process.argv.slice(2).find(arg => !arg.startsWith('--')) || path.join(ROOT, '.artifacts/port/split'))
@@ -61,6 +62,11 @@ if (process.argv.includes('--case-result-fallback-only')) {
 
 if (process.argv.includes('--conversation-recovery-only')) {
   generateConversationRecovery(ROOT)
+  process.exit(0)
+}
+
+if (process.argv.includes('--task-lifecycle-only')) {
+  generateTaskLifecycle(ROOT)
   process.exit(0)
 }
 

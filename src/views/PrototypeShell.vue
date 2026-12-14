@@ -154,7 +154,7 @@
       <span>返回我的成果</span>
     </button>
     <WorkTaskSwitcher :tasks="workTasks" :current-id="workCurrentId" :busy-task="busyTask"
-      :drop-ask="dropAsk" :task-meta="taskMeta" :task-live="taskLive"
+      :drop-ask="dropAsk" :delete-failures="deleteFailures" :task-meta="taskMeta" :task-live="taskLive"
       @select="openWorkTask" @delete="askDropTask" @cancel-delete="dropAsk = ''" />
     <div style="flex:1"></div>
     <!-- 顶栏状态只留 AgentStateBadge：环境徽章（未创建环境）与阶段徽章（等待你的指令）已下掉（2026-10-27） -->
@@ -168,7 +168,7 @@
   <div class="wbody">
     <div class="chat">
       <div class="stream" id="stream"><div class="stream-in" id="stream-in"></div></div>
-      <WorkChatComposer />
+      <WorkChatComposer :deleting="busyTask === workCurrentId" />
     </div>
     <!-- 右栏：闸门 + 产物 + 演示（2026-10-12 用户定版：左对话 / 右闸门 + 产物；2026-10-13 增「演示」） -->
     <aside class="wrail" id="wrail">
@@ -282,6 +282,7 @@ import { builtinProblem } from '@/data/problemStatement'
 import { createAnimationHooks } from '@/legacy/bridge/animationHooks'
 import { createCodegenHooks } from '@/legacy/bridge/codegenHooks'
 import WorkTaskSwitcher from '@/components/workbench/WorkTaskSwitcher.vue'
+import { forgetTaskDirectorySession } from '@/stores/taskDirectory'
 import AgentStateBadge from '@/components/workbench/AgentStateBadge.vue'
 import WorkChatComposer from '@/components/workbench/WorkChatComposer.vue'
 import { setAgentCancelHandler, agentClearAll } from '@/stores/workbenchAgent'
@@ -613,6 +614,7 @@ const nowTick = ref(Date.now())
 const busyTask = ref('')
 /** 「删除」的两步确认：第一次点只是把它变成「确认删除」 */
 const dropAsk = ref('')
+const deleteFailures = ref<Record<string, string>>({})
 
 function taskLive(t: WorkTask): boolean {
   return isLive(t, nowTick.value)
@@ -620,6 +622,8 @@ function taskLive(t: WorkTask): boolean {
 
 /** 执行状态与流程阶段分别呈现；暂停标记不能代替后端状态。 */
 function taskMeta(t: WorkTask): string {
+  if (busyTask.value === t.id) return '正在请求平台删除'
+  if (deleteFailures.value[t.id]) return deleteFailures.value[t.id]
   const labels = { unknown: '状态待核实', idle: '空闲', running: '运行中', waiting: '等待确认', stopping: '正在停止', stopped: '已停止' }
   const status = labels[taskExecutions.value[t.id]?.status || 'unknown']
   return status + (t.stage ? ' · ' + t.stage : '') + ' · ' + relTime(t.updatedAt)
@@ -631,7 +635,9 @@ function toastTip(msg: string, icon?: string): void {
 }
 
 /** 回到某条任务的工作台（不传 id = 回最近动过的那条） */
-function openWorkTask(id?: string): void {  const t = (id ? workTasks.value.find((x) => x.id === id) : null) ?? currentTask()
+function openWorkTask(id?: string): void {
+  if (busyTask.value && (id || workCurrentId.value) === busyTask.value) return
+  const t = (id ? workTasks.value.find((x) => x.id === id) : null) ?? currentTask()
   if (!t) return
   /* 换台前先把**旧**那条存一次：快照改成脏标驱动之后，最后几百毫秒的消息
      可能还没落盘（同页切走内容在容器里不丢，但用户随后刷新就丢了）。 */
@@ -720,53 +726,38 @@ function askDropTask(id: string): void {
 }
 
 /**
- * 删掉一条任务：**本地任务条 + 后端会话**一起清。
- *
- * 后端那步调的是「POST /sessions/{sid}/clear」：先中断在跑的 run，再删产物目录 / 状态行 /
- * 归属行（不可逆）。会话 id 为空的（题面太短、还没建过会话）就只删本地。
- * 后端失败也照样删本地 —— 否则用户会卡在一条删不掉的任务上；失败原因如实说一句。
- *
- * ⚠ **本题全部会话都要清**（全局那次 + 四问深挖各一条）：只清全局那次的话，
- * 某一问的 run 还在后台烧模型、产物目录也还在 —— 用户看到的正是「删了它还在跑」。
+ * 删掉一条任务：平台确认 clear 成功后才移除本地绑定，失败保留重试入口。
  */
 async function dropWorkTask(id: string): Promise<void> {
   if (busyTask.value) return
   const t = workTasks.value.find((x) => x.id === id)
-  dropAsk.value = ''
-  if (!t) return
   const handle = captureTask(id)
-  if (!handle) return
-  const wasCurrent = workCurrentId.value === id
-  /* 暂停和删除均只使用这条任务明确绑定的会话。 */
-  const sids = t.threadId ? [t.threadId] : []
-  if (sids.length) {
-    busyTask.value = id
-    let failed = 0
-    try {
-      for (const sid of sids) {
-        try {
-          await clearSession(sid, () => isTaskHandleCurrent(handle))
-        } catch {
-          failed += 1
-        }
-      }
-      if (failed) toastTip('有 ' + failed + ' 个会话没清掉，已只删本地任务')
-    } finally {
-      busyTask.value = ''
-    }
-    /* 后端置了墓碑 ⇒ 本地也不能再认这座会话：清「刚新建」豁免与 caseId→threadId 映射，
-       否则同一道题再输一遍会指回墓碑，run 被 410 拒（界面表现为反复「会话已删除」）。 */
+  if (!t || !handle) return
+  busyTask.value = id
+  delete deleteFailures.value[id]
+  core.workSessionStop(id)
+  try {
+    if (t.threadId) await clearSession(t.threadId, () => isTaskHandleCurrent(handle))
     if (!isTaskHandleCurrent(handle)) return
-    forgetSessions(sids)
+    const wasCurrent = workCurrentId.value === id
+    if (t.threadId) {
+      forgetSessions([t.threadId])
+      forgetTaskDirectorySession(t.threadId)
+    }
+    if (t.caseId) forgetAnimCache(t.caseId)
+    removeTask(id)
+    core.workSessionDrop(id)
+    dropAsk.value = ''
+    if (!wasCurrent) return
+    if (workTasks.value.length) openWorkTask()
+    else if (core.state.view === 'work') core.go('home')
+  } catch (error) {
+    if (!isTaskHandleCurrent(handle)) return
+    deleteFailures.value[id] = '删除未确认 可重试删除'
+    toastTip('平台删除未确认，任务和会话绑定已保留：' + (error instanceof Error ? error.message : '请求失败'))
+  } finally {
+    if (isTaskHandleCurrent(handle) || busyTask.value === id) busyTask.value = ''
   }
-  /* 同一题面会算出同一个 caseId：不清动画缓存的话，新建的同题任务会命中被删任务的档位 */
-  if (t.caseId) forgetAnimCache(t.caseId)
-  removeTask(id)
-  core.workSessionDrop(id)
-  if (!wasCurrent) return
-  /* 删掉的是前台那条：还有别的任务就接着上一条，一条都不剩才回首页 */
-  if (workTasks.value.length) openWorkTask()
-  else if (core.state.view === 'work') core.go('home')
 }
 
 /* ── 脏标驱动：对话区变了才存快照（2026-10-23 改口径）────────────────────────
@@ -1041,6 +1032,7 @@ let pushTimer: number | null = null
 watch(taskScope, () => {
   busyTask.value = ''
   dropAsk.value = ''
+  deleteFailures.value = {}
   resetAnimation()
   resetCodegen()
   agentClearAll()

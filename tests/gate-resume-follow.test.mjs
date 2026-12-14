@@ -426,7 +426,7 @@ test('闸门后台跟随被切任务撤销后，不覆盖新一轮状态或重�
   M.state.harvesting = false
 })
 
-test('旧开题迟到收尾不清除新开题 inflight，相同运行仍复用 promise', async () => {
+test('新任务自动撤销旧运行，旧收尾不清除新 inflight，相同任务仍复用 promise', async () => {
   const requests = []
   setup({ runTransport: signal => new Promise(resolve => requests.push({ signal, resolve })) })
   login()
@@ -435,9 +435,8 @@ test('旧开题迟到收尾不清除新开题 inflight，相同运行仍复用 p
   const before = M.start(makeCase('lifetime-old'))
   for (let i = 0; i < 100 && requests.length < 1; i++) await new Promise(resolve => setTimeout(resolve, 1))
   assert.equal(requests.length, 1)
-  M.resetRuns()
-  assert.equal(requests[0].signal.aborted, true)
   const after = M.start(makeCase('lifetime-new'))
+  assert.equal(requests[0].signal.aborted, true)
   assert.notEqual(after, before)
   assert.equal(M.start(makeCase('lifetime-new')), after)
   for (let i = 0; i < 100 && requests.length < 2; i++) await new Promise(resolve => setTimeout(resolve, 1))
@@ -452,6 +451,33 @@ test('旧开题迟到收尾不清除新开题 inflight，相同运行仍复用 p
   requests[1].resolve(new Response('data: {"type":"RUN_FINISHED"}\n\n'))
   await after
   assert.equal(M.state.inflight, null)
+})
+
+test('同题不同任务也不复用旧 inflight，分别分配自己的会话', async () => {
+  const requests = []
+  setup({ runTransport: signal => new Promise(resolve => requests.push({ signal, resolve })) })
+  login(); M.resetRuns()
+  const c = { caseId: 'same-case-lifetime', title: '同一题目', text: '题面', source: 'user', attachments: [] }
+  const create = () => {
+    const task = M.beginTask({ title: c.title, protoId: '', fromDetail: false })
+    M.setTaskCase(task.id, c.caseId)
+    return task
+  }
+  const a = create(), before = M.start(c)
+  for (let i = 0; i < 100 && requests.length < 1; i++) await new Promise(resolve => setTimeout(resolve, 1))
+  assert.equal(requests.length, 1)
+  const b = create(), after = M.start(c)
+  assert.notEqual(before, after)
+  assert.equal(requests[0].signal.aborted, true)
+  assert.equal(M.state.taskId, b.id)
+  assert.equal(M.start(c), after)
+  for (let i = 0; i < 100 && requests.length < 2; i++) await new Promise(resolve => setTimeout(resolve, 1))
+  assert.equal(requests.length, 2)
+  assert.ok(a.threadId && b.threadId)
+  assert.notEqual(a.threadId, b.threadId)
+  M.resetRuns()
+  for (const request of requests) request.resolve(new Response('data: {"type":"RUN_FINISHED"}\n\n'))
+  await Promise.all([before, after])
 })
 
 const dsmlForm = '<｜DSML｜ calls><｜DSML｜ invoke name="ui_form_advanced">\n'

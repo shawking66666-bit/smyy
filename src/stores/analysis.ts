@@ -542,7 +542,8 @@ async function prepareAttachments(
   const paper = papers[0]
   if (paper && (!handle || getTask(handle.taskId)?.displayTitleSource !== 'manual')) {
     const fileName = paper.file.name.replace(/\.[^.]+$/, '')
-    const title = await problemFileTitle(paper.file) || problemTitleFromInput(opening) || cleanProblemTitle(fileName) || fileName
+    const input = handle ? getTask(handle.taskId)?.title : opening
+    const title = problemTitleFromInput(input || opening) || await problemFileTitle(paper.file) || cleanProblemTitle(fileName) || fileName
     if (handle && !isTaskHandleCurrent(handle)) throw new Error('任务身份已变化')
     if (title) {
       opening = title
@@ -1552,7 +1553,7 @@ function buildRequest(ref: CaseRef): ProblemAnalysisRequest {
   const constraints: string[] = []
   if (paper.length) {
     constraints.push(
-      `${paper.length} 份题目文件已上传到本会话工作区（${paper.map((a) => a.name).join('、')}）：题面以这些文件为准，请先读它们`,
+      `${paper.length} 份题目文件已上传到本会话工作区（${paper.map((a) => a.name).join('、')}）：请先读取文件${ref.text ? '，同时保留用户输入的题名和修改要求；如与附件不一致请先核对，不得以附件旧题名覆盖用户题名' : '，题面以这些文件为准'}`,
     )
     if (!ref.text) constraints.push('本次没有另附题面文字，题目要求全部在这些题目文件里')
   }
@@ -2681,9 +2682,10 @@ export function start(c: CaseRef): Promise<void> {
   stopConversationRecovery()
   const task = taskForCase(c.caseId)
   const taskHandle = task ? captureTask(task.id) : null
-  const scopeSignal = localRunSignal()
   if (state.status === 'done' && state.current?.caseId === c.caseId && state.taskId === (task?.id || '')) return Promise.resolve()
-  if (state.inflight) return state.inflight
+  if (state.inflight && state.current?.caseId === c.caseId && state.taskId === (task?.id || '')) return state.inflight
+  if (state.current?.caseId !== c.caseId || state.taskId !== (task?.id || '')) resetRuns()
+  const scopeSignal = localRunSignal()
   state.taskId = task?.id || ''
   if (taskHandle) setTaskExecution(taskHandle, 'running')
 
@@ -2848,7 +2850,7 @@ export function start(c: CaseRef): Promise<void> {
       if (gateDetached || (taskHandle && !isTaskHandleCurrent(taskHandle))) return
       state.outcome = outcome
       if (taskHandle && outcome.contract?.title) {
-        await syncProblemTitle(c, taskHandle, threadOf(c.caseId, taskHandle.taskId), outcome.contract.title)
+        await syncProblemTitle(c, taskHandle, threadOf(c.caseId, taskHandle.taskId), problemTitleFromInput(task?.title || '') || outcome.contract.title)
       }
       if (scopeSignal.aborted) return
       if (taskHandle && !isTaskHandleCurrent(taskHandle)) return
@@ -2933,7 +2935,7 @@ export async function reuse(c: CaseRef): Promise<boolean> {
     if (scopeSignal.aborted) return false
     if (!outcome || (!outcome.contract && !outcome.result)) return false
     if (titleHandle && isTaskHandleCurrent(titleHandle) && outcome.contract?.title) {
-      await syncProblemTitle(c, titleHandle, threadId, outcome.contract.title)
+      await syncProblemTitle(c, titleHandle, threadId, problemTitleFromInput(task?.title || '') || outcome.contract.title)
       if (scopeSignal.aborted) return false
     }
 

@@ -2,12 +2,12 @@
 // @ts-nocheck
 /* 工作台任务仓桥：对话区按任务分桶、恢复与切台。 */
 import { animRealRevoke, setAnimSet } from '../animation'
-import { getAnalysisHooks, getAnimationHooks, getWorkHooks } from '../hooks'
+import { getAnalysisHooks, getAnimationHooks, getCodegenHooks, getWorkHooks } from '../hooks'
 import { $ } from '../shared/dom'
 import { runtime, state } from '../shared/state'
 import { go } from '../shell'
 import { cleanAssistantSnapshot } from '@/utils/analysis/live/display'
-import { analysisRef, artifactCardBoot } from './analysis'
+import { analysisBootStop, analysisRef, artifactCardBoot } from './analysis'
 import { animRailRender, animRailReset, animRailStart, animRealRegister } from './channels'
 import { railGateLoad, railSync, workChromeSkeleton } from './rail'
 import { scrollBottom } from './state'
@@ -64,7 +64,16 @@ export function workHostEl(){ var el=workHost(); return el||$('stream-in'); }
 export function workMountedId(){ return runtime.workHostId||''; }
 
 /** 任务被移除时把它的容器也丢掉，别把 DOM 攒在内存里 */
+export function workSessionStop(key){
+  analysisBootStop(key);
+  if(runtime.workHostId!==key) return;
+  var H=getAnalysisHooks(); if(H&&H.resetRuns) H.resetRuns();
+  var A=getAnimationHooks(); if(A&&A.reset) A.reset();
+  var C=getCodegenHooks(); if(C&&C.reset) C.reset();
+}
+
 export function workSessionDrop(key){
+  workSessionStop(key);
   if(!key) return;
   var el=runtime.workHosts[key];
   if(el&&el.parentNode) el.parentNode.removeChild(el);
@@ -92,6 +101,8 @@ export function workSessionUseScope(key){
 
 /** 开题：登记一条任务（由 startWork 调用） */
 export function workSessionBegin(fromDetail){
+  analysisBootStop();
+  var previous=getAnalysisHooks(); if(previous&&previous.resetRuns) previous.resetRuns();
   var W=getWorkHooks(); if(!W) return;
   /* 题目文件名只在开题这一刻收（那时暂存区一定是对的）：收进任务仓持久化，
      刷新后 workSessionResume 用它还原 —— 同一份文件算出同一个 caseId，接得回原会话。
@@ -119,6 +130,8 @@ export function workSessionBegin(fromDetail){
  */
 export function workSessionResume(t){
   if(!t||!t.title) return false;
+  analysisBootStop();
+  var previous=getAnalysisHooks(); if(previous&&previous.resetRuns) previous.resetRuns();
   state.workTitle=t.title;
   state.detailId=t.protoId||null;
   setAnimSet(t.protoId, true);   /* 恢复会话只切演示集，不清 ANIM_BANK（由恢复逻辑重建）*/

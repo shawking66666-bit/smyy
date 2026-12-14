@@ -4,7 +4,7 @@
   </button>
   <ElDialog v-model="visible" title="历史对话" width="min(1080px, 94vw)" top="8vh" append-to-body
     class="session-history-dialog" @closed="reader.reset()">
-    <p class="history-caption">查看当前账号在智能体平台保留的对话 选取记录不会启动或停止任务</p>
+    <p class="history-caption">选择历史任务查看对话 原对话已清理的成果可在我的成果中查看</p>
     <div class="history-layout">
       <aside class="history-sidebar" aria-label="会话列表">
         <div class="history-toolbar">
@@ -40,7 +40,7 @@
             <button v-if="canLoadEarlier" class="history-earlier" type="button" :disabled="loadingMessages"
               @click="reader.readSession(selectedId, true)">{{ loadingMessages ? '正在读取' : '加载更早消息' }}</button>
             <p v-else-if="loadingMessages" class="history-empty" role="status">正在读取对话</p>
-            <p v-if="!loadingMessages && !messageError && !messages.length" class="history-empty">平台未返回这条会话的消息</p>
+            <p v-if="!loadingMessages && !messageError && !notice && !messages.length" class="history-empty">平台未返回这条会话的消息</p>
             <Transition name="history-content" mode="out-in">
               <div :key="selectedId">
                 <article v-for="message in displayMessages" :key="message.id" class="history-message" :class="{ user: message.role === 'user' }">

@@ -3,7 +3,7 @@ import path from 'node:path'
 
 export function updateTaskSwitcher(source) {
   const switcher = `    <WorkTaskSwitcher :tasks="workTasks" :current-id="workCurrentId" :busy-task="busyTask"
-      :drop-ask="dropAsk" :task-meta="taskMeta" :task-live="taskLive"
+      :drop-ask="dropAsk" :delete-failures="deleteFailures" :task-meta="taskMeta" :task-live="taskLive"
       @select="openWorkTask" @delete="askDropTask" @cancel-delete="dropAsk = ''" />`
   if (source.includes('<WorkTaskSwitcher')) {
     return source

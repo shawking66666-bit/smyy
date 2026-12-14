@@ -18,6 +18,9 @@ let requests = []
 let respond = async () => Response.json([])
 globalThis.fetch = (url, options) => {
   requests.push({ url: new URL(url, 'http://localhost:5181'), options })
+  const pathname = new URL(url, 'http://localhost:5181').pathname
+  if (pathname.endsWith('/saved')) return Promise.resolve(Response.json([]))
+  if (pathname.endsWith('/extensions')) return Promise.resolve(Response.json({entries:[]}))
   return respond(url, options)
 }
 const bundle = await build({
@@ -49,7 +52,7 @@ function readerFor(t) {
   return reader
 }
 
-test('会话列表含归档，所有请求只读且携带智能体 token；查询按路径编码', async t => {
+test('目录含归档，平台与业务请求分别使用对应 token，所有查询只读且路径编码', async t => {
   const reader = readerFor(t)
   respond = async () => Response.json([{ ...session('main-a'), archivedAt: '2026-10-28' }])
   await reader.loadSessions()
@@ -57,9 +60,10 @@ test('会话列表含归档，所有请求只读且携带智能体 token；查�
   assert.equal(requests[0].url.searchParams.get('includeArchived'), 'true')
   assert.equal(requests[0].options.headers.Authorization, 'Bearer ' + jwt('history-a'))
   assert.equal(M.taskScope.value.userId, 'history-a')
+  assert.equal(requests.find(item=>item.url.pathname.endsWith('/saved')).options.headers.Authorization, 'Bearer ' + jwt('biz-history-a'))
   respond = async () => Response.json({ messages: [message('m1')], total: 1 })
   await reader.readSession('main/a ?')
-  assert.match(requests[1].url.pathname, /main%2Fa%20%3F\/transcript$/)
+  assert.match(requests.at(-1).url.pathname, /main%2Fa%20%3F\/transcript$/)
   assert.ok(requests.every(item => item.options.method === 'GET'))
 })
 

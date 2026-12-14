@@ -1,6 +1,6 @@
 <template>
   <Transition name="outbox" appear>
-  <div class="composer-bar work-chat-composer" @dragover.prevent="dragging = true" @dragleave.self="dragging = false" @drop.prevent="onDrop">
+  <div class="composer-bar work-chat-composer" :inert="deleting || undefined" :aria-busy="deleting" @dragover.prevent="dragging = true" @dragleave.self="dragging = false" @drop.prevent="onDrop">
     <div class="cw">
       <TransitionGroup name="outbox" tag="div" class="outbox-list" aria-live="polite">
         <article v-for="item in serverMessages" :key="item.queueItemId" class="outbox-item server-queue-item">
@@ -78,6 +78,7 @@ import { taskScope } from '@/stores/taskScope'
 import { handleChatEnter } from '@/utils/chatEnter'
 import type { OutboxMessage, DeliveryStatus } from '@/utils/analysis/messageOutbox'
 
+const props = defineProps<{ deleting?: boolean }>()
 const outbox = shallowRef(createWorkChatOutbox())
 const pendingMessages = computed(() => outbox.value.state.items.filter(item => item.status !== 'sent'))
 const serverMessages = computed(() => outbox.value.queue?.snapshot?.items || [])
@@ -102,6 +103,7 @@ const accept = ALLOWED_EXTENSIONS.map(ext => `.${ext}`).join(',')
 const statusLabel: Record<DeliveryStatus, string> = { queued: '待发送', uploading: '上传中', sending: '发送中', confirming: '正在核对受理', sent: '已发送', failed: '发送失败', stopped: '已停止' }
 
 function submit(): void {
+  if (props.deleting) return
   const text = input.value?.value.trim() || ''
   if (!text && !files.value.length) { error.value = '写一句话或添加文件后再发送'; return }
   error.value = ''
@@ -159,10 +161,11 @@ async function verifyQueue(): Promise<void> {
   catch (cause) { if (target === outbox.value) error.value = cause instanceof Error ? cause.message : '核对失败' }
 }
 async function syncQueue(): Promise<void> {
-  await outbox.value.refresh()
+  if (!props.deleting) await outbox.value.refresh()
   if (mounted) syncTimer = setTimeout(() => { void syncQueue() }, 2000)
 }
 async function reconnect(): Promise<void> {
+  if (props.deleting) return
   const target = outbox.value
   reconnecting.value = true
   recoveryNote.value = ''; error.value = ''
@@ -179,12 +182,17 @@ async function reconnect(): Promise<void> {
 function formatSize(size: number): string { return size >= 1024 * 1024 ? `${(size / 1024 / 1024).toFixed(1)} MB` : `${Math.ceil(size / 1024)} KB` }
 function onLegacySubmit(): void { submit() }
 function onGateRetry(event: MouseEvent): void {
+  if (props.deleting) return
   const button = (event.target as Element).closest<HTMLButtonElement>('[data-retry-gate]')
   if (!button || button.disabled) return
   button.disabled = true
   outbox.value.enqueue(RETRY_GATE_PROMPT, [], { next: true })
   outbox.value.resume()
 }
+watch(() => props.deleting, deleting => {
+  outbox.value.dispose()
+  if (!deleting) outbox.value = createWorkChatOutbox()
+}, { flush: 'sync' })
 watch(() => [currentId.value, taskScope.value?.key, route.path], () => {
   outbox.value.dispose(); outbox.value = createWorkChatOutbox()
   files.value = []; error.value = ''; editing.value = ''

@@ -1,10 +1,11 @@
 import { computed, ref, shallowRef, watch } from 'vue'
-import { listSessions, fetchSessionTranscript, type SessionInfo, type SessionTextMessage } from '@/api/session'
+import { fetchSessionTranscript, type SessionTextMessage } from '@/api/session'
 import { taskScope } from '@/stores/taskScope'
+import { refreshTaskDirectory, taskDirectory, directoryError, type DirectoryTask } from '@/stores/taskDirectory'
 
 /** 只读历史窗口，不加入任务仓，也不触发会话运行。 */
 export function createSessionHistoryReader() {
-  const sessions = shallowRef<SessionInfo[]>([])
+  const sessions = shallowRef<DirectoryTask[]>([])
   const selectedId = ref('')
   const messages = shallowRef<SessionTextMessage[]>([])
   const total = ref(0)
@@ -21,13 +22,14 @@ export function createSessionHistoryReader() {
     if (!taskScope.value) return
     listRequest?.abort()
     const request = listRequest = new AbortController()
-    const agentId = taskScope.value.agentId
     loadingList.value = true
     listError.value = ''
     try {
-      const result = await listSessions(agentId, true, { signal: request.signal, isCurrent: () => !request.signal.aborted })
+      await refreshTaskDirectory()
+      const result = taskDirectory.value.map(item => ({ ...item, title: item.fullTitle }))
       if (request.signal.aborted) return
       sessions.value = result
+      listError.value = directoryError.value
       if (selectedId.value && !result.some(item => item.sessionId === selectedId.value)) clearSelection()
     } catch (error) {
       if (!request.signal.aborted) listError.value = errorMessage(error)
@@ -51,6 +53,12 @@ export function createSessionHistoryReader() {
     loadingMessages.value = true
     messageError.value = ''
     notice.value = ''
+    const entry = sessions.value.find(item => item.sessionId === sessionId)
+    if (entry?.localOnly || entry?.sourceAvailable === false) {
+      loadingMessages.value = false
+      notice.value = entry.localOnly ? '这条任务尚未开始对话' : '原对话已清理，已保存成果可在我的成果中查看'
+      return
+    }
     try {
       const result = await fetchSessionTranscript(agentId, sessionId,
         { limit: 50, ...(before ? { before } : {}) },

@@ -11,6 +11,7 @@ import { fetchSessionWorkState } from '@/api/session'
 import { refreshTaskScope, taskScope, type TaskScope } from '@/stores/taskScope'
 import { createUuid } from '@/utils/uuid'
 import { TASK_PHASES, type TaskPhase } from '@/utils/analysis/taskPhase'
+import { problemTitleFromInput } from '@/utils/problemFileTitle'
 
 export interface WorkTask {
   /** 任务 id（本地 UUID，不由题面派生） */
@@ -308,7 +309,7 @@ function fitStream(html: string, limit: number): string {
   return nodes.filter(node => node.keep).map(node => node.html).join('')
 }
 
-function snapshotOf(t: WorkTask): WorkbenchSnapshot {
+export function snapshotOf(t: WorkTask): WorkbenchSnapshot {
   const cut = (s: string, max: number): string => (s.length > max ? `${s.slice(0, max)}<!--truncated-->` : s)
   return {
     v: WORKBENCH_VERSION,
@@ -453,10 +454,13 @@ export function beginTask(init: {
   loadTasks()
   if (!taskScope.value) throw new Error('请先登录，再创建工作台任务')
   const now = Date.now()
+  const inputTitle = init.fromDetail ? '' : problemTitleFromInput(init.title)
   const t: WorkTask = {
     id: newId(),
     scope: { ...taskScope.value },
-    title: (init.title || '新题目').slice(0, 4000),
+    title: init.title || '新题目',
+    displayTitle: inputTitle,
+    displayTitleSource: 'auto',
     protoId: init.protoId || '',
     fromDetail: !!init.fromDetail,
     createdAt: now,
@@ -517,7 +521,7 @@ export async function adoptRemoteSession(sessionId: string, fallbackTitle: strin
   const t: WorkTask = {
     id: newId(),
     scope,
-    title: (snap?.title || fallbackTitle || '未命名赛题').slice(0, 4000),
+    title: snap?.title || fallbackTitle || '未命名赛题',
     ...(snap?.displayTitle ? { displayTitle: snap.displayTitle } : {}),
     displayTitleSource: snap?.displayTitleSource ?? 'auto',
     protoId: snap?.protoId || '',
